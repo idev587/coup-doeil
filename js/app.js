@@ -9,7 +9,7 @@
 //    4. afficherPage()    -> montre la bonne page selon l'adresse (#/...)
 // =============================================================
 
-import { etat, abonner, notifier, echapper } from './etat.js';
+import { etat, abonner, notifier, echapper, JEUX_PIECES, PLATEAUX } from './etat.js';
 import { chargerProfil, chargerStats, chargerListeMois, chargerMois, preparerPartie } from './api.js';
 import { lireAnalyse, lireMois, ecrireMois, lireReglage, ecrireReglage, toutEffacer } from './stockage.js';
 import { chargerLivre, trouverOuverture } from './livre.js';
@@ -45,6 +45,7 @@ async function demarrer() {
     etat.actions.changerDeCompte = changerDeCompte;
     etat.actions.recharger = chargerCompte;
 
+    appliquerApparence();
     installerEntete();
     installerFenetres();
 
@@ -245,6 +246,11 @@ function afficherPage() {
     pageActuelle = page;
     page.afficher(conteneur, parametre, parametre2);
     window.scrollTo(0, 0);
+
+    // Petite animation d'entrée
+    conteneur.classList.remove('entree');
+    void conteneur.offsetWidth;
+    conteneur.classList.add('entree');
 }
 
 
@@ -271,8 +277,9 @@ function installerEntete() {
     });
 
     document.getElementById('bouton-reglages').addEventListener('click', function () {
-        document.getElementById('choix-profondeur').value = String(etat.reglages.profondeur);
-        document.getElementById('choix-auto').value = String(etat.reglages.nbAuto);
+        choisirOption('choix-profondeur', etat.reglages.profondeur, 'Profondeur ' + etat.reglages.profondeur);
+        choisirOption('choix-auto', etat.reglages.nbAuto, 'Mes ' + etat.reglages.nbAuto + ' dernières parties');
+        dessinerChoixVisuels();
         ouvrirFenetre('fenetre-reglages');
     });
 
@@ -281,6 +288,20 @@ function installerEntete() {
             window.location.hash = '#/partie/' + encodeURIComponent(etat.enCours);
         }
     });
+}
+
+
+// Choisit une valeur dans une liste (et l'ajoute si elle n'y est pas)
+function choisirOption(id, valeur, texte) {
+    const liste = document.getElementById(id);
+    liste.value = String(valeur);
+    if (liste.value !== String(valeur)) {
+        const option = document.createElement('option');
+        option.value = String(valeur);
+        option.textContent = texte;
+        liste.appendChild(option);
+        liste.value = String(valeur);
+    }
 }
 
 
@@ -320,7 +341,70 @@ function mettreAJourIndicateur() {
 
 
 // -------------------------------------------------------------
-//  5) Les petites fenêtres (changer de compte, réglages)
+//  5) L'apparence : couleurs de l'échiquier et jeu de pièces
+// -------------------------------------------------------------
+function appliquerApparence() {
+    let plateau = PLATEAUX[0];
+    for (let i = 0; i < PLATEAUX.length; i++) {
+        if (PLATEAUX[i].cle === etat.reglages.plateau) {
+            plateau = PLATEAUX[i];
+        }
+    }
+    document.documentElement.style.setProperty('--case-claire', plateau.claire);
+    document.documentElement.style.setProperty('--case-foncee', plateau.foncee);
+}
+
+
+// Les petits boutons avec aperçu dans la fenêtre Réglages
+function dessinerChoixVisuels() {
+    let html = '';
+    for (let i = 0; i < JEUX_PIECES.length; i++) {
+        const jeu = JEUX_PIECES[i];
+        const actif = jeu.cle === etat.reglages.pieces ? ' actif' : '';
+        html = html + '<button type="button" class="choix-visuel' + actif + '" data-pieces="' + jeu.cle + '">'
+            + '<span class="apercu-pieces">'
+            + '<img src="img/pieces/' + jeu.cle + '/wN.svg" alt=""><img src="img/pieces/' + jeu.cle + '/bQ.svg" alt="">'
+            + '</span><span>' + jeu.nom + '</span></button>';
+    }
+    document.getElementById('choix-pieces').innerHTML = html;
+
+    html = '';
+    for (let i = 0; i < PLATEAUX.length; i++) {
+        const p = PLATEAUX[i];
+        const actif = p.cle === etat.reglages.plateau ? ' actif' : '';
+        html = html + '<button type="button" class="choix-visuel' + actif + '" data-plateau="' + p.cle + '">'
+            + '<span class="apercu-plateau">'
+            + '<i style="background:' + p.claire + '"></i><i style="background:' + p.foncee + '"></i>'
+            + '<i style="background:' + p.foncee + '"></i><i style="background:' + p.claire + '"></i>'
+            + '</span><span>' + p.nom + '</span></button>';
+    }
+    document.getElementById('choix-plateau').innerHTML = html;
+
+    const boutonsPieces = document.querySelectorAll('[data-pieces]');
+    for (let i = 0; i < boutonsPieces.length; i++) {
+        boutonsPieces[i].addEventListener('click', function () {
+            etat.reglages.pieces = boutonsPieces[i].getAttribute('data-pieces');
+            ecrireReglage('pieces', etat.reglages.pieces);
+            dessinerChoixVisuels();
+            notifier('apparence');
+        });
+    }
+
+    const boutonsPlateau = document.querySelectorAll('#choix-plateau [data-plateau]');
+    for (let i = 0; i < boutonsPlateau.length; i++) {
+        boutonsPlateau[i].addEventListener('click', function () {
+            etat.reglages.plateau = boutonsPlateau[i].getAttribute('data-plateau');
+            ecrireReglage('plateau', etat.reglages.plateau);
+            appliquerApparence();
+            dessinerChoixVisuels();
+            notifier('apparence');
+        });
+    }
+}
+
+
+// -------------------------------------------------------------
+//  6) Les petites fenêtres (changer de compte, réglages)
 // -------------------------------------------------------------
 function ouvrirFenetre(id) {
     document.getElementById(id).classList.add('ouverte');

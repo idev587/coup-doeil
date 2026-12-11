@@ -1,16 +1,18 @@
 // =============================================================
 //  echiquier.js
 //  Dessine l'échiquier : cases, pièces, coup joué en couleur,
-//  flèche du meilleur coup et pastille de la catégorie.
+//  flèche du meilleur coup, pastille de la catégorie,
+//  case choisie et petits points des coups possibles.
 // =============================================================
 
-import { CATEGORIES } from './categories.js';
+import { CATEGORIES, iconeCategorie } from './categories.js';
+import { etat } from './etat.js';
 
 const COLONNES = 'abcdefgh';
 
 
 // Une case ("e4") -> sa position à l'écran (x, y de 0 à 7)
-function positionCase(nomCase, orientation) {
+export function positionCase(nomCase, orientation) {
     const colonne = COLONNES.indexOf(nomCase[0]);
     const rangee = parseInt(nomCase[1]) - 1;
 
@@ -18,6 +20,28 @@ function positionCase(nomCase, orientation) {
         return { x: colonne, y: 7 - rangee };
     }
     return { x: 7 - colonne, y: rangee };
+}
+
+
+// Le contraire : un point de l'écran (ex. le doigt) -> le nom de la case
+export function caseSousLePoint(plateau, clientX, clientY, orientation) {
+    const zone = plateau.getBoundingClientRect();
+    const x = Math.floor(((clientX - zone.left) / zone.width) * 8);
+    const y = Math.floor(((clientY - zone.top) / zone.height) * 8);
+
+    if (x < 0 || x > 7 || y < 0 || y > 7) {
+        return null;
+    }
+    if (orientation === 'w') {
+        return COLONNES[x] + (8 - y);
+    }
+    return COLONNES[7 - x] + (y + 1);
+}
+
+
+// L'adresse de l'image d'une pièce (ex. "wN" = cavalier blanc)
+export function imagePiece(code) {
+    return 'img/pieces/' + etat.reglages.pieces + '/' + code + '.svg';
 }
 
 
@@ -87,7 +111,14 @@ function dessinerFleche(de, a, orientation, couleur) {
 }
 
 
-// options : { fen, orientation, de, a, categorie, fleche: { de, a } }
+// options : {
+//   fen, orientation,
+//   de, a, categorie       -> le dernier coup joué
+//   fleche: { de, a }      -> la flèche verte du meilleur coup
+//   selection              -> la case choisie (ex. "e2")
+//   cibles: [{ nomCase, prise }]  -> les coups possibles de la pièce choisie
+//   animer: { de, a }      -> fait glisser la pièce de "de" vers "a"
+// }
 export function dessinerEchiquier(conteneur, options) {
     const orientation = options.orientation || 'w';
     let html = '';
@@ -122,7 +153,7 @@ export function dessinerEchiquier(conteneur, options) {
     }
 
     // 2) Le dernier coup joué, en couleur
-    let couleurCoup = 'rgba(255, 214, 102, 0.55)';
+    let couleurCoup = 'rgba(255, 221, 87, 0.75)';
     if (options.categorie && CATEGORIES[options.categorie]) {
         couleurCoup = CATEGORIES[options.categorie].couleur;
     }
@@ -136,25 +167,49 @@ export function dessinerEchiquier(conteneur, options) {
         }
     }
 
-    // 3) Les pièces
+    // 3) La case choisie
+    if (options.selection) {
+        const p = positionCase(options.selection, orientation);
+        html = html + '<div class="case-choisie" style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%"></div>';
+    }
+
+    // 4) Les pièces
     const pieces = piecesDuFen(options.fen);
     for (let i = 0; i < pieces.length; i++) {
         const p = positionCase(pieces[i].nomCase, orientation);
-        html = html + '<img class="piece" alt="" draggable="false" src="img/pieces/' + pieces[i].image + '.svg" '
+        let classe = 'piece';
+        if (options.selection === pieces[i].nomCase && options.enTrainDeGlisser) {
+            classe = classe + ' piece-fantome';
+        }
+        html = html + '<img class="' + classe + '" alt="" draggable="false" data-case="' + pieces[i].nomCase + '" '
+            + 'src="' + imagePiece(pieces[i].image) + '" '
             + 'style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%">';
     }
 
-    // 4) La flèche du meilleur coup
+    // 5) Les coups possibles (petits points)
+    if (options.cibles) {
+        for (let i = 0; i < options.cibles.length; i++) {
+            const cible = options.cibles[i];
+            const p = positionCase(cible.nomCase, orientation);
+            let classe = 'cible';
+            if (cible.prise) {
+                classe = 'cible cible-prise';
+            }
+            html = html + '<div class="' + classe + '" style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%"></div>';
+        }
+    }
+
+    // 6) La flèche du meilleur coup
     if (options.fleche && options.fleche.de && options.fleche.a) {
         html = html + '<svg class="fleches" viewBox="0 0 800 800">'
             + dessinerFleche(options.fleche.de, options.fleche.a, orientation, '#2fd6a3')
             + '</svg>';
     }
 
-    // 5) La pastille de la catégorie sur la case d'arrivée
+    // 7) La pastille de la catégorie sur la case d'arrivée
     if (options.a && options.categorie && CATEGORIES[options.categorie]) {
-        const info = CATEGORIES[options.categorie];
         const p = positionCase(options.a, orientation);
+
         // Coin en haut à droite de la case, sans sortir de l'échiquier
         let decalageX = -60;
         let decalageY = -40;
@@ -165,8 +220,25 @@ export function dessinerEchiquier(conteneur, options) {
             decalageY = 0;
         }
         html = html + '<span class="pastille-plateau" style="left:' + ((p.x + 1) * 12.5) + '%;top:' + (p.y * 12.5)
-            + '%;background:' + info.couleur + ';--dx:' + decalageX + '%;--dy:' + decalageY + '%">' + info.symbole + '</span>';
+            + '%;--dx:' + decalageX + '%;--dy:' + decalageY + '%">' + iconeCategorie(options.categorie, 40) + '</span>';
     }
 
     conteneur.innerHTML = html;
+
+    // 8) Animation : la pièce part de sa case de départ et glisse
+    if (options.animer && options.animer.de && options.animer.a) {
+        const piece = conteneur.querySelector('img.piece[data-case="' + options.animer.a + '"]');
+        if (piece) {
+            const depart = positionCase(options.animer.de, orientation);
+            const arrivee = positionCase(options.animer.a, orientation);
+            const dx = (depart.x - arrivee.x) * 100;
+            const dy = (depart.y - arrivee.y) * 100;
+
+            piece.style.transition = 'none';
+            piece.style.transform = 'translate(' + dx + '%, ' + dy + '%)';
+            piece.getBoundingClientRect();     // force le navigateur à placer la pièce au départ
+            piece.style.transition = 'transform 0.18s ease-out';
+            piece.style.transform = 'translate(0, 0)';
+        }
+    }
 }

@@ -488,7 +488,272 @@ function expliquerBonCoup(infos) {
 
 
 // -------------------------------------------------------------
-//  5) L'analyse complète d'une partie
+//  5) Évaluer UNE position avec Stockfish
+//     Renvoie { ev, lignes } (point de vue des Blancs)
+// -------------------------------------------------------------
+export async function evaluerPosition(moteur, fen, profondeur) {
+    const position = new Chess(fen);
+    const trait = position.turn();
+
+    if (position.isCheckmate()) {
+        let gagnant = 'w';
+        if (trait === 'w') {
+            gagnant = 'b';
+        }
+        return { ev: { t: 'mat', v: 0, g: gagnant }, lignes: [] };
+    }
+
+    if (position.isStalemate() || position.isInsufficientMaterial()) {
+        return { ev: { t: 'cp', v: 0 }, lignes: [] };
+    }
+
+    const reponse = await moteur.analyser(fen, profondeur);
+    const lignes = [];
+
+    for (let k = 0; k < reponse.lignes.length; k++) {
+        lignes.push({
+            ev: versBlancs(reponse.lignes[k], trait),
+            pv: reponse.lignes[k].pv
+        });
+    }
+
+    let ev = { t: 'cp', v: 0 };
+    if (lignes.length > 0) {
+        ev = lignes[0].ev;
+    }
+
+    return { ev: ev, lignes: lignes };
+}
+
+
+// -------------------------------------------------------------
+//  6) Classer UN coup (sert pour la partie ET pour les coups
+//     que tu essaies toi-même sur l'échiquier)
+//
+//  p = {
+//    coup        : { san, uci, de, a, couleur, prise, nbLegaux }
+//    fenAvant    : la position avant le coup
+//    fenApres    : la position après le coup
+//    avant       : évaluation de fenAvant  { ev, lignes }
+//    apres       : évaluation de fenApres  { ev, lignes }
+//    precedent   : le coup d'avant (ou null), avec sa catégorie
+//    estTheorie  : true si le coup est dans le livre d'ouvertures
+//    ouverture   : nom de l'ouverture (ou null)
+//  }
+// -------------------------------------------------------------
+export function classerCoup(p) {
+    const coup = p.coup;
+    const couleur = coup.couleur;
+    let adversaire = 'w';
+    if (couleur === 'w') {
+        adversaire = 'b';
+    }
+
+    const avant = p.avant;
+    const apres = p.apres;
+    const fenAvant = p.fenAvant;
+    const fenApres = p.fenApres;
+
+    const chancesAvant = chancesPour(avant.ev, couleur);
+    const chancesApres = chancesPour(apres.ev, couleur);
+
+    let meilleurUci = null;
+    if (avant.lignes.length > 0) {
+        meilleurUci = avant.lignes[0].pv[0];
+    }
+
+    // Le coup joué est-il un des coups du moteur ?
+    let estMeilleur = (coup.uci === meilleurUci);
+    if (!estMeilleur && avant.lignes.length > 1 && avant.lignes[1].pv[0] === coup.uci) {
+        // Le 2e coup du moteur, s'il est aussi bon que le 1er, compte comme "meilleur"
+        const chancesSecond = chancesPour(avant.lignes[1].ev, couleur);
+        if (chancesAvant - chancesSecond < 0.5) {
+            estMeilleur = true;
+        }
+    }
+
+    // La perte : combien de "chances de gain" le coup a fait perdre (0 à 1)
+    let perte = Math.max(0, chancesAvant - chancesApres) / 100;
+    if (estMeilleur) {
+        perte = 0;
+    }
+
+    // --- Catégorie de base selon la perte ---
+    let categorie;
+    if (coup.nbLegaux === 1) {
+        categorie = 'force';
+    } else if (p.estTheorie) {
+        categorie = 'theorie';
+    } else if (estMeilleur) {
+        categorie = 'meilleur';
+    } else if (perte < 0.02) {
+        categorie = 'excellent';
+    } else if (perte < 0.05) {
+        categorie = 'bon';
+    } else if (perte < 0.10) {
+        categorie = 'imprecision';
+    } else if (perte < 0.20) {
+        categorie = 'erreur';
+    } else {
+        categorie = 'gaffe';
+    }
+
+    // --- Infos sur les mats ---
+    const matAvant = matPour(avant.ev, couleur);           // on avait un mat ?
+    const matApres = matPour(apres.ev, couleur);           // on a encore un mat ?
+    const matSubi = matPour(apres.ev, adversaire);         // l'adversaire a un mat ?
+    const matSubiAvant = matPour(avant.ev, adversaire);
+
+    // --- Occasion ratée : l'adversaire venait de se tromper ---
+    let adversaireVientDeFauter = false;
+    if (p.precedent) {
+        const c = p.precedent.categorie;
+        if (c === 'erreur' || c === 'gaffe' || c === 'rate') {
+            adversaireVientDeFauter = true;
+        }
+    }
+
+    if ((categorie === 'erreur' || categorie === 'gaffe') && chancesApres >= 35) {
+        if (adversaireVientDeFauter || matAvant !== null) {
+            categorie = 'rate';
+        }
+    }
+
+    // --- Matériel : ce que le coup fait gagner ou perdre ---
+    const bilanAvant = bilanMateriel(new Chess(fenAvant), couleur);
+
+    let pvAdversaire = [];
+    if (apres.lignes.length > 0) {
+        pvAdversaire = apres.lignes[0].pv;
+    }
+    const bilansJoues = bilansDeLigne(fenApres, pvAdversaire, couleur, 2);
+
+    // Le bilan après la réponse de l'adversaire ET notre réponse à nous
+    // (comme ça, un simple échange de pièces ne compte pas comme une perte)
+    let bilanFinal = bilanMateriel(new Chess(fenApres), couleur);
+    if (bilansJoues.length >= 1) {
+        bilanFinal = bilansJoues[bilansJoues.length - 1];
+    }
+    const perteMateriel = bilanAvant - bilanFinal;
+
+    // --- Génial : le seul bon coup ---
+    let secondSan = '';
+    let evalSecond = '';
+    if (categorie === 'meilleur' && avant.lignes.length > 1 && coup.nbLegaux > 1) {
+        const chancesSecond = chancesPour(avant.lignes[1].ev, couleur);
+        const ecart = chancesAvant - chancesSecond;
+        let estReprise = false;
+        if (p.precedent && p.precedent.prise && p.precedent.a === coup.a) {
+            estReprise = true;
+        }
+        const enEchec = new Chess(fenAvant).inCheck();
+        const critique = (chancesAvant >= 30 && chancesAvant <= 90);
+        if (ecart >= 20 && critique && !estReprise && !(enEchec && coup.nbLegaux <= 3)) {
+            categorie = 'genial';
+            secondSan = uciVersSan(fenAvant, avant.lignes[1].pv[0]);
+            evalSecond = texteEvalPour(avant.lignes[1].ev, couleur);
+        }
+    }
+
+    // --- Brillant : un bon sacrifice ---
+    const bonCoup = (categorie === 'meilleur' || categorie === 'genial' || categorie === 'excellent');
+    if (bonCoup && perteMateriel >= 2 && chancesApres >= 50) {
+        if (chancesAvant < 95 || matApres !== null) {
+            categorie = 'brillant';
+        }
+    }
+
+    // --- Précision du coup ---
+    let precision = precisionCoup(chancesAvant, chancesApres);
+    if (estMeilleur || categorie === 'force' || categorie === 'theorie') {
+        precision = 100;
+    }
+
+    const meilleurSan = uciVersSan(fenAvant, meilleurUci);
+
+    // --- Explication ---
+    const infos = {
+        coup: coup,
+        categorie: categorie,
+        meilleurSan: meilleurSan,
+        matAvant: matAvant,
+        matApres: matApres,
+        matSubi: matSubi,
+        matSubiAvant: matSubiAvant,
+        evalMeilleur: texteEvalPour(avant.ev, couleur),
+        evalApres: texteEvalPour(apres.ev, couleur),
+        secondSan: secondSan,
+        evalSecond: evalSecond,
+        ouverture: p.ouverture || null,
+        perteMateriel: perteMateriel,
+        reponseSan: '',
+        reponseEstPrise: false,
+        piecePrise: null,
+        caseprise: null,
+        gainPossible: 0,
+        gainJoue: -perteMateriel,
+        pieceGagnable: null
+    };
+
+    // La meilleure réponse de l'adversaire
+    if (pvAdversaire.length > 0) {
+        const positionApres = new Chess(fenApres);
+        const caseVisee = pvAdversaire[0].slice(2, 4);
+        const pieceSurCase = positionApres.get(caseVisee);
+        infos.reponseSan = uciVersSan(fenApres, pvAdversaire[0]);
+        if (pieceSurCase && pieceSurCase.color === couleur) {
+            infos.reponseEstPrise = true;
+            infos.piecePrise = pieceSurCase.type;
+            infos.caseprise = caseVisee;
+        }
+    }
+
+    // Ce qu'on aurait pu gagner avec le meilleur coup
+    if (avant.lignes.length > 0) {
+        const pvMeilleur = avant.lignes[0].pv;
+        const bilansMeilleur = bilansDeLigne(fenAvant, pvMeilleur, couleur, 4);
+        if (bilansMeilleur.length >= 2) {
+            let indexFin = 1;
+            if (bilansMeilleur.length >= 4) {
+                indexFin = 3;
+            }
+            infos.gainPossible = bilansMeilleur[indexFin] - bilanAvant;
+        }
+        const caseMeilleure = pvMeilleur[0] ? pvMeilleur[0].slice(2, 4) : null;
+        if (caseMeilleure) {
+            const cible = new Chess(fenAvant).get(caseMeilleure);
+            if (cible && cible.color !== couleur) {
+                infos.pieceGagnable = cible.type;
+            }
+        }
+    }
+
+    let explication;
+    let typeFaute = null;
+    if (categorie === 'imprecision' || categorie === 'erreur' || categorie === 'rate' || categorie === 'gaffe') {
+        const resultat = expliquerFaute(infos);
+        explication = resultat.texte;
+        typeFaute = resultat.type;
+    } else {
+        explication = expliquerBonCoup(infos);
+    }
+
+    return {
+        categorie: categorie,
+        perte: Math.round(perte * 1000) / 1000,
+        precision: Math.round(precision * 10) / 10,
+        meilleurUci: meilleurUci,
+        meilleurSan: meilleurSan,
+        evalApres: apres.ev,
+        phase: phaseDeLaPartie(fenAvant),
+        explication: explication,
+        typeFaute: typeFaute
+    };
+}
+
+
+// -------------------------------------------------------------
+//  7) L'analyse complète d'une partie
 // -------------------------------------------------------------
 
 // options : { profondeur, surProgression(fraction), controle: { annule } }
@@ -543,34 +808,7 @@ export async function analyserPartie(pgn, moteur, options) {
             throw new Error('annule');
         }
 
-        const position = new Chess(positions[i]);
-        const trait = position.turn();
-
-        if (position.isCheckmate()) {
-            let gagnant = 'w';
-            if (trait === 'w') {
-                gagnant = 'b';
-            }
-            evals.push({ ev: { t: 'mat', v: 0, g: gagnant }, lignes: [] });
-        } else if (position.isStalemate() || position.isInsufficientMaterial()) {
-            evals.push({ ev: { t: 'cp', v: 0 }, lignes: [] });
-        } else {
-            const reponse = await moteur.analyser(positions[i], options.profondeur);
-            const lignes = [];
-
-            for (let k = 0; k < reponse.lignes.length; k++) {
-                lignes.push({
-                    ev: versBlancs(reponse.lignes[k], trait),
-                    pv: reponse.lignes[k].pv
-                });
-            }
-
-            let ev = { t: 'cp', v: 0 };
-            if (lignes.length > 0) {
-                ev = lignes[0].ev;
-            }
-            evals.push({ ev: ev, lignes: lignes });
-        }
+        evals.push(await evaluerPosition(moteur, positions[i], options.profondeur));
 
         if (options.surProgression) {
             options.surProgression((i + 1) / positions.length);
@@ -604,41 +842,7 @@ export async function analyserPartie(pgn, moteur, options) {
     let ouverture = null;
 
     for (let i = 0; i < coups.length; i++) {
-        const coup = coups[i];
-        const couleur = coup.couleur;
-        let adversaire = 'w';
-        if (couleur === 'w') {
-            adversaire = 'b';
-        }
-
-        const avant = evals[i];
-        const apres = evals[i + 1];
-
-        const chancesAvant = chancesPour(avant.ev, couleur);
-        const chancesApres = chancesPour(apres.ev, couleur);
-
-        let meilleurUci = null;
-        if (avant.lignes.length > 0) {
-            meilleurUci = avant.lignes[0].pv[0];
-        }
-
-        // Le coup joué est-il un des coups du moteur ?
-        let estMeilleur = (coup.uci === meilleurUci);
-        if (!estMeilleur && avant.lignes.length > 1 && avant.lignes[1].pv[0] === coup.uci) {
-            // Le 2e coup du moteur, s'il est aussi bon que le 1er, compte comme "meilleur"
-            const chancesSecond = chancesPour(avant.lignes[1].ev, couleur);
-            if (chancesAvant - chancesSecond < 0.5) {
-                estMeilleur = true;
-            }
-        }
-
-        // La perte : combien de "chances de gain" le coup a fait perdre (0 à 1)
-        let perte = Math.max(0, chancesAvant - chancesApres) / 100;
-        if (estMeilleur) {
-            perte = 0;
-        }
-
-        // Théorie ?
+        // Théorie ? (seulement tant que tous les coups d'avant l'étaient)
         const infoLivre = chercherPosition(positions[i + 1]);
         let estTheorie = false;
         if (encoreEnTheorie && infoLivre !== null) {
@@ -650,171 +854,25 @@ export async function analyserPartie(pgn, moteur, options) {
             encoreEnTheorie = false;
         }
 
-        // --- Catégorie de base selon la perte ---
-        let categorie;
-        if (coup.nbLegaux === 1) {
-            categorie = 'force';
-        } else if (estTheorie) {
-            categorie = 'theorie';
-        } else if (estMeilleur) {
-            categorie = 'meilleur';
-        } else if (perte < 0.02) {
-            categorie = 'excellent';
-        } else if (perte < 0.05) {
-            categorie = 'bon';
-        } else if (perte < 0.10) {
-            categorie = 'imprecision';
-        } else if (perte < 0.20) {
-            categorie = 'erreur';
-        } else {
-            categorie = 'gaffe';
-        }
-
-        // --- Infos sur les mats ---
-        const matAvant = matPour(avant.ev, couleur);           // on avait un mat ?
-        const matApres = matPour(apres.ev, couleur);           // on a encore un mat ?
-        const matSubi = matPour(apres.ev, adversaire);         // l'adversaire a un mat ?
-        const matSubiAvant = matPour(avant.ev, adversaire);
-
-        // --- Occasion ratée : l'adversaire venait de se tromper ---
-        let adversaireVientDeFauter = false;
+        let precedent = null;
         if (i > 0) {
-            const precedent = coups[i - 1];
-            if (precedent.categorie === 'erreur' || precedent.categorie === 'gaffe' || precedent.categorie === 'rate') {
-                adversaireVientDeFauter = true;
-            }
+            precedent = coups[i - 1];
         }
 
-        if ((categorie === 'erreur' || categorie === 'gaffe') && chancesApres >= 35) {
-            if (adversaireVientDeFauter || matAvant !== null) {
-                categorie = 'rate';
-            }
-        }
+        const resultat = classerCoup({
+            coup: coups[i],
+            fenAvant: positions[i],
+            fenApres: positions[i + 1],
+            avant: evals[i],
+            apres: evals[i + 1],
+            precedent: precedent,
+            estTheorie: estTheorie,
+            ouverture: ouverture ? ouverture.nom : null
+        });
 
-        // --- Matériel : ce que le coup fait gagner ou perdre ---
-        const fenAvant = positions[i];
-        const fenApres = positions[i + 1];
-        const bilanAvant = bilanMateriel(new Chess(fenAvant), couleur);
-
-        let pvAdversaire = [];
-        if (apres.lignes.length > 0) {
-            pvAdversaire = apres.lignes[0].pv;
-        }
-        const bilansJoues = bilansDeLigne(fenApres, pvAdversaire, couleur, 2);
-
-        // Le bilan après la réponse de l'adversaire ET notre réponse à nous
-        // (comme ça, un simple échange de pièces ne compte pas comme une perte)
-        let bilanFinal = bilanMateriel(new Chess(fenApres), couleur);
-        if (bilansJoues.length >= 1) {
-            bilanFinal = bilansJoues[bilansJoues.length - 1];
-        }
-        const perteMateriel = bilanAvant - bilanFinal;
-
-        // --- Génial : le seul bon coup ---
-        let secondSan = '';
-        let evalSecond = '';
-        if (categorie === 'meilleur' && avant.lignes.length > 1 && coup.nbLegaux > 1) {
-            const chancesSecond = chancesPour(avant.lignes[1].ev, couleur);
-            const ecart = chancesAvant - chancesSecond;
-            let estReprise = false;
-            if (i > 0 && coups[i - 1].prise && coups[i - 1].a === coup.a) {
-                estReprise = true;
-            }
-            const enEchec = new Chess(fenAvant).inCheck();
-            const critique = (chancesAvant >= 30 && chancesAvant <= 90);
-            if (ecart >= 20 && critique && !estReprise && !(enEchec && coup.nbLegaux <= 3)) {
-                categorie = 'genial';
-                secondSan = uciVersSan(fenAvant, avant.lignes[1].pv[0]);
-                evalSecond = texteEvalPour(avant.lignes[1].ev, couleur);
-            }
-        }
-
-        // --- Brillant : un bon sacrifice ---
-        const bonCoup = (categorie === 'meilleur' || categorie === 'genial' || categorie === 'excellent');
-        if (bonCoup && perteMateriel >= 2 && chancesApres >= 50) {
-            if (chancesAvant < 95 || matApres !== null) {
-                categorie = 'brillant';
-            }
-        }
-
-        // --- Précision du coup ---
-        let precision = precisionCoup(chancesAvant, chancesApres);
-        if (estMeilleur || categorie === 'force' || categorie === 'theorie') {
-            precision = 100;
-        }
-
-        coup.categorie = categorie;
-        coup.perte = Math.round(perte * 1000) / 1000;
-        coup.precision = Math.round(precision * 10) / 10;
-        coup.meilleurUci = meilleurUci;
-        coup.meilleurSan = uciVersSan(fenAvant, meilleurUci);
-        coup.evalApres = apres.ev;
-        coup.phase = phaseDeLaPartie(fenAvant);
-
-        // --- Explication ---
-        const infos = {
-            coup: coup,
-            categorie: categorie,
-            meilleurSan: coup.meilleurSan,
-            matAvant: matAvant,
-            matApres: matApres,
-            matSubi: matSubi,
-            matSubiAvant: matSubiAvant,
-            evalMeilleur: texteEvalPour(avant.ev, couleur),
-            evalApres: texteEvalPour(apres.ev, couleur),
-            secondSan: secondSan,
-            evalSecond: evalSecond,
-            ouverture: ouverture ? ouverture.nom : null,
-            perteMateriel: perteMateriel,
-            reponseSan: '',
-            reponseEstPrise: false,
-            piecePrise: null,
-            caseprise: null,
-            gainPossible: 0,
-            gainJoue: -perteMateriel,
-            pieceGagnable: null
-        };
-
-        // La meilleure réponse de l'adversaire
-        if (pvAdversaire.length > 0) {
-            const positionApres = new Chess(fenApres);
-            const caseVisee = pvAdversaire[0].slice(2, 4);
-            const pieceSurCase = positionApres.get(caseVisee);
-            infos.reponseSan = uciVersSan(fenApres, pvAdversaire[0]);
-            if (pieceSurCase && pieceSurCase.color === couleur) {
-                infos.reponseEstPrise = true;
-                infos.piecePrise = pieceSurCase.type;
-                infos.caseprise = caseVisee;
-            }
-        }
-
-        // Ce qu'on aurait pu gagner avec le meilleur coup
-        if (avant.lignes.length > 0) {
-            const pvMeilleur = avant.lignes[0].pv;
-            const bilansMeilleur = bilansDeLigne(fenAvant, pvMeilleur, couleur, 4);
-            if (bilansMeilleur.length >= 2) {
-                let indexFin = 1;
-                if (bilansMeilleur.length >= 4) {
-                    indexFin = 3;
-                }
-                infos.gainPossible = bilansMeilleur[indexFin] - bilanAvant;
-            }
-            const caseMeilleure = pvMeilleur[0] ? pvMeilleur[0].slice(2, 4) : null;
-            if (caseMeilleure) {
-                const cible = new Chess(fenAvant).get(caseMeilleure);
-                if (cible && cible.color !== couleur) {
-                    infos.pieceGagnable = cible.type;
-                }
-            }
-        }
-
-        if (categorie === 'imprecision' || categorie === 'erreur' || categorie === 'rate' || categorie === 'gaffe') {
-            const explication = expliquerFaute(infos);
-            coup.explication = explication.texte;
-            coup.typeFaute = explication.type;
-        } else {
-            coup.explication = expliquerBonCoup(infos);
-            coup.typeFaute = null;
+        // On copie le résultat dans le coup
+        for (const cle in resultat) {
+            coups[i][cle] = resultat[cle];
         }
     }
 

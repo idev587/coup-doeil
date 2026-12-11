@@ -5,14 +5,17 @@
 //    - la carte qui explique le coup affiché
 //    - la courbe d'évaluation
 //    - 3 onglets : Résumé, Coups, Temps
+//    - les pièces qu'on peut bouger soi-même (variante),
+//      avec le coup classé en direct par Stockfish
 // =============================================================
 
 import { Chess } from '../../vendor/chess.js';
 import { etat, trouverPartie, moiEtAdversaire, estAnalysable, NOMS_CADENCES, echapper } from '../etat.js';
 import { estAnalysee, ajouterALaFile } from '../file-analyse.js';
 import { lirePgn, lireCadence } from '../pgn.js';
-import { dessinerEchiquier } from '../echiquier.js';
-import { CATEGORIES, ORDRE_CATEGORIES, FAUTES, pastille } from '../categories.js';
+import { dessinerEchiquier, caseSousLePoint, imagePiece } from '../echiquier.js';
+import { analyserCoupEssaye } from '../explorateur.js';
+import { CATEGORIES, ORDRE_CATEGORIES, FAUTES, pastille, iconeCategorie } from '../categories.js';
 import { chancesBlancs, texteEval } from '../analyse.js';
 import { grapheEval, grapheTemps, formaterDuree, formaterHorloge } from '../graphiques.js';
 import { ICONES, iconeCadence } from '../icones.js';
@@ -28,6 +31,15 @@ let orientation = 'w';
 let donnees = null;          // { positions, coups, evals?, analyse? }
 let ecouteClavier = null;
 
+// La variante : les coups que TU essaies sur l'échiquier
+//   base   : le coup de la partie d'où tu es parti
+//   coups  : les coups essayés (chacun est classé par Stockfish)
+//   index  : combien de ces coups sont affichés
+let variante = null;
+
+let selection = null;        // la case de la pièce choisie (ex. "e2")
+let glisse = null;           // la pièce qu'on est en train de glisser
+
 
 export function afficher(nouveauConteneur, id, plyDemande) {
     quitter();
@@ -38,11 +50,14 @@ export function afficher(nouveauConteneur, id, plyDemande) {
         ply = 0;
         onglet = 'resume';
         donnees = null;
+        variante = null;
+        selection = null;
     }
 
     // Lien direct vers un coup précis : #/partie/ID/12
     if (plyDemande !== undefined && plyDemande !== null && !isNaN(parseInt(plyDemande))) {
         ply = parseInt(plyDemande);
+        variante = null;
     }
 
     const partie = trouverPartie(id);
@@ -58,12 +73,15 @@ export function afficher(nouveauConteneur, id, plyDemande) {
             return;
         }
         if (evenement.key === 'ArrowLeft') {
-            allerA(ply - 1);
+            reculer();
             evenement.preventDefault();
         }
         if (evenement.key === 'ArrowRight') {
-            allerA(ply + 1);
+            avancer();
             evenement.preventDefault();
+        }
+        if (evenement.key === 'Escape' && variante) {
+            retourALaPartie();
         }
         if (evenement.key === 'Home') {
             allerA(0);
@@ -83,6 +101,7 @@ export function quitter() {
         document.removeEventListener('keydown', ecouteClavier);
         ecouteClavier = null;
     }
+    arreterGlisse();
 }
 
 
@@ -111,6 +130,12 @@ export function mettreAJour(type) {
 
     if (type === 'file' && donnees && !donnees.analyse) {
         dessinerPanneau();
+        dessinerPosition();
+    }
+
+    // Nouvelles pièces ou nouvel échiquier choisis dans les réglages
+    if (type === 'apparence' && donnees) {
+        dessinerPosition();
     }
 }
 
@@ -140,7 +165,7 @@ function preparerDonnees(partie) {
         } catch (erreur) {
             break;
         }
-        coups.push({ san: m.san, de: m.from, a: m.to, couleur: m.color, horloge: lecture.coups[i].horloge, temps: null });
+        coups.push({ san: m.san, de: m.from, a: m.to, couleur: m.color, prise: m.captured || null, horloge: lecture.coups[i].horloge, temps: null });
         positions.push(jeu.fen());
     }
 
@@ -148,16 +173,374 @@ function preparerDonnees(partie) {
 }
 
 
+// Aller à un coup de la PARTIE (ça quitte la variante s'il y en a une)
 function allerA(nouveauPly) {
     if (!donnees) {
         return;
     }
     nouveauPly = Math.max(0, Math.min(donnees.positions.length - 1, nouveauPly));
-    if (nouveauPly === ply) {
+    if (nouveauPly === ply && variante === null) {
         return;
     }
+
+    // Un seul coup en avant : on fait glisser la pièce
+    let animer = null;
+    if (variante === null && nouveauPly === ply + 1) {
+        const coup = donnees.coups[ply];
+        animer = { de: coup.de, a: coup.a };
+    }
+
+    variante = null;
+    selection = null;
     ply = nouveauPly;
+    dessinerPosition(animer);
+}
+
+
+function avancer() {
+    if (variante) {
+        if (variante.index < variante.coups.length) {
+            const coup = variante.coups[variante.index];
+            variante.index++;
+            selection = null;
+            dessinerPosition({ de: coup.de, a: coup.a });
+        }
+        return;
+    }
+    allerA(ply + 1);
+}
+
+
+function reculer() {
+    if (variante) {
+        variante.index--;
+        selection = null;
+        if (variante.index <= 0) {
+            variante = null;
+        }
+        dessinerPosition();
+        return;
+    }
+    allerA(ply - 1);
+}
+
+
+function retourALaPartie() {
+    variante = null;
+    selection = null;
     dessinerPosition();
+}
+
+
+// La position affichée (FEN), dans la partie ou dans la variante
+function fenAffichee() {
+    if (variante && variante.index > 0) {
+        return variante.coups[variante.index - 1].fenApres;
+    }
+    return donnees.positions[ply];
+}
+
+
+// -------------------------------------------------------------
+//  Bouger les pièces soi-même (glisser ou cliquer)
+// -------------------------------------------------------------
+
+// Les cases où la pièce choisie peut aller
+function ciblesDe(nomCase) {
+    const jeu = new Chess(fenAffichee());
+    const coups = jeu.moves({ square: nomCase, verbose: true });
+    const cibles = [];
+    const dejaVues = {};
+
+    for (let i = 0; i < coups.length; i++) {
+        if (dejaVues[coups[i].to]) {
+            continue;              // promotion : 4 coups vers la même case
+        }
+        dejaVues[coups[i].to] = true;
+        cibles.push({ nomCase: coups[i].to, prise: coups[i].captured !== undefined || coups[i].flags.indexOf('e') !== -1 });
+    }
+
+    return cibles;
+}
+
+
+function estUneCible(de, a) {
+    const cibles = ciblesDe(de);
+    for (let i = 0; i < cibles.length; i++) {
+        if (cibles[i].nomCase === a) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+function surAppui(evenement) {
+    if (evenement.button !== undefined && evenement.button !== 0) {
+        return;
+    }
+
+    const plateau = conteneur.querySelector('#plateau');
+    const nomCase = caseSousLePoint(plateau, evenement.clientX, evenement.clientY, orientation);
+    if (!nomCase || !donnees) {
+        return;
+    }
+    evenement.preventDefault();
+
+    // 1) Une pièce est déjà choisie et on touche une case possible : on joue
+    if (selection && nomCase !== selection && estUneCible(selection, nomCase)) {
+        tenterCoup(selection, nomCase, false);
+        return;
+    }
+
+    // 2) On touche une de ses pièces : on la prend
+    const jeu = new Chess(fenAffichee());
+    const piece = jeu.get(nomCase);
+
+    if (piece && piece.color === jeu.turn()) {
+        const dejaChoisie = (selection === nomCase);
+        selection = nomCase;
+        commencerGlisse(evenement, piece, nomCase, dejaChoisie);
+        return;
+    }
+
+    // 3) Ailleurs : on enlève la sélection
+    if (selection) {
+        selection = null;
+        redessinerPlateau();
+    }
+}
+
+
+function commencerGlisse(evenement, piece, nomCase, dejaChoisie) {
+    const plateau = conteneur.querySelector('#plateau');
+    const taille = plateau.getBoundingClientRect().width / 8;
+
+    // Une copie de la pièce qui suit le doigt / la souris
+    const fantome = document.createElement('img');
+    fantome.className = 'piece-glissee';
+    fantome.src = imagePiece(piece.color + piece.type.toUpperCase());
+    fantome.style.width = taille + 'px';
+    fantome.style.height = taille + 'px';
+    fantome.style.left = (evenement.clientX - taille / 2) + 'px';
+    fantome.style.top = (evenement.clientY - taille / 2) + 'px';
+    document.body.appendChild(fantome);
+
+    glisse = {
+        de: nomCase,
+        fantome: fantome,
+        taille: taille,
+        dejaChoisie: dejaChoisie,
+        bouge: false,
+        departX: evenement.clientX,
+        departY: evenement.clientY
+    };
+
+    window.addEventListener('pointermove', surDeplacement);
+    window.addEventListener('pointerup', surRelache);
+    window.addEventListener('pointercancel', arreterGlisse);
+
+    redessinerPlateau(true);
+}
+
+
+function surDeplacement(evenement) {
+    if (!glisse) {
+        return;
+    }
+    const distance = Math.abs(evenement.clientX - glisse.departX) + Math.abs(evenement.clientY - glisse.departY);
+    if (distance > 4) {
+        glisse.bouge = true;
+    }
+    glisse.fantome.style.left = (evenement.clientX - glisse.taille / 2) + 'px';
+    glisse.fantome.style.top = (evenement.clientY - glisse.taille / 2) + 'px';
+}
+
+
+function surRelache(evenement) {
+    if (!glisse) {
+        return;
+    }
+    const plateau = conteneur.querySelector('#plateau');
+    const de = glisse.de;
+    const aBouge = glisse.bouge;
+    const dejaChoisie = glisse.dejaChoisie;
+    arreterGlisse();
+
+    const nomCase = caseSousLePoint(plateau, evenement.clientX, evenement.clientY, orientation);
+
+    // Lâchée sur une case possible : on joue le coup
+    if (nomCase && nomCase !== de && estUneCible(de, nomCase)) {
+        tenterCoup(de, nomCase, true);
+        return;
+    }
+
+    // Simple clic sur la pièce : elle reste choisie (on clique ensuite la case)
+    // Re-clic sur une pièce déjà choisie : on l'enlève
+    if (nomCase === de && !aBouge) {
+        if (dejaChoisie) {
+            selection = null;
+        }
+        redessinerPlateau();
+        return;
+    }
+
+    // Lâchée ailleurs : la pièce revient
+    selection = null;
+    redessinerPlateau();
+}
+
+
+function arreterGlisse() {
+    window.removeEventListener('pointermove', surDeplacement);
+    window.removeEventListener('pointerup', surRelache);
+    window.removeEventListener('pointercancel', arreterGlisse);
+    if (glisse && glisse.fantome.parentNode) {
+        glisse.fantome.parentNode.removeChild(glisse.fantome);
+    }
+    glisse = null;
+}
+
+
+// Vérifie la promotion (pion qui arrive au bout) avant de jouer
+function tenterCoup(de, a, parGlisse) {
+    const jeu = new Chess(fenAffichee());
+    const piece = jeu.get(de);
+
+    if (piece && piece.type === 'p' && (a[1] === '8' || a[1] === '1')) {
+        choisirPromotion(de, a, parGlisse, piece.color);
+        return;
+    }
+    jouerCoup(de, a, null, parGlisse);
+}
+
+
+function choisirPromotion(de, a, parGlisse, couleur) {
+    const zone = conteneur.querySelector('#choix-promotion');
+    const pieces = ['q', 'r', 'b', 'n'];
+    const noms = { q: 'Dame', r: 'Tour', b: 'Fou', n: 'Cavalier' };
+    let html = '<div class="promotion-boite"><span>Promotion</span><div class="promotion-choix">';
+
+    for (let i = 0; i < pieces.length; i++) {
+        html = html + '<button data-promotion="' + pieces[i] + '" title="' + noms[pieces[i]] + '">'
+            + '<img src="' + imagePiece(couleur + pieces[i].toUpperCase()) + '" alt="' + noms[pieces[i]] + '"></button>';
+    }
+    html = html + '</div></div>';
+
+    zone.innerHTML = html;
+    zone.classList.add('visible');
+
+    const boutons = zone.querySelectorAll('[data-promotion]');
+    for (let i = 0; i < boutons.length; i++) {
+        boutons[i].addEventListener('click', function (evenement) {
+            evenement.stopPropagation();
+            zone.classList.remove('visible');
+            jouerCoup(de, a, boutons[i].getAttribute('data-promotion'), parGlisse);
+        });
+    }
+
+    zone.onclick = function () {
+        zone.classList.remove('visible');
+        selection = null;
+        redessinerPlateau();
+    };
+}
+
+
+function jouerCoup(de, a, promotion, parGlisse) {
+    const fenAvant = fenAffichee();
+    const jeu = new Chess(fenAvant);
+    const nbLegaux = jeu.moves().length;
+
+    const demande = { from: de, to: a };
+    if (promotion) {
+        demande.promotion = promotion;
+    }
+
+    let m;
+    try {
+        m = jeu.move(demande);
+    } catch (erreur) {
+        selection = null;
+        redessinerPlateau();
+        return;
+    }
+
+    const fenApres = jeu.fen();
+    selection = null;
+
+    // Glissée à la main : pas besoin d'animer. Cliquée : on anime.
+    let animer = { de: de, a: a };
+    if (parGlisse) {
+        animer = null;
+    }
+
+    // Si c'est le coup de la partie, on avance simplement dans la partie
+    if (variante === null && ply < donnees.positions.length - 1 && donnees.positions[ply + 1] === fenApres) {
+        ply++;
+        dessinerPosition(animer);
+        return;
+    }
+
+    // Si c'est le coup suivant de la variante, on avance dans la variante
+    if (variante && variante.index < variante.coups.length && variante.coups[variante.index].fenApres === fenApres) {
+        variante.index++;
+        dessinerPosition(animer);
+        return;
+    }
+
+    let uci = m.from + m.to;
+    if (m.promotion) {
+        uci = uci + m.promotion;
+    }
+
+    const coup = {
+        san: m.san,
+        uci: uci,
+        de: m.from,
+        a: m.to,
+        couleur: m.color,
+        prise: m.captured || null,
+        nbLegaux: nbLegaux,
+        fenAvant: fenAvant,
+        fenApres: fenApres,
+        enCours: true
+    };
+
+    // Nouveau coup : il remplace la suite de la variante
+    if (variante === null) {
+        variante = { base: ply, coups: [], index: 0 };
+    }
+    variante.coups = variante.coups.slice(0, variante.index);
+    variante.coups.push(coup);
+    variante.index++;
+
+    dessinerPosition(animer);
+
+    // Stockfish classe le coup (une ou deux secondes)
+    const varianteDuCoup = variante;
+    analyserCoupEssaye(coup, coupPrecedent(coup),
+        function () {
+            return variante === varianteDuCoup && variante.coups.indexOf(coup) !== -1;
+        },
+        function () {
+            if (variante === varianteDuCoup) {
+                dessinerPosition();
+            }
+        });
+}
+
+
+// Le coup juste avant (dans la variante, ou dans la partie)
+function coupPrecedent(coup) {
+    const index = variante.coups.indexOf(coup);
+    if (index > 0) {
+        return variante.coups[index - 1];
+    }
+    if (variante.base > 0) {
+        return donnees.coups[variante.base - 1];
+    }
+    return null;
 }
 
 
@@ -211,7 +594,7 @@ function dessiner() {
         + '<div class="joueur" id="joueur-haut"></div>'
         + '<div class="zone-plateau">'
         + '<div class="barre-eval" id="barre-eval"><div class="barre-eval-blanc"></div><span class="barre-eval-texte"></span></div>'
-        + '<div class="plateau" id="plateau"></div>'
+        + '<div class="plateau-cadre"><div class="plateau" id="plateau"></div><div class="choix-promotion" id="choix-promotion"></div></div>'
         + '</div>'
         + '<div class="joueur" id="joueur-bas"></div>'
         + '<div class="controles">'
@@ -234,9 +617,9 @@ function dessiner() {
             if (action === 'debut') {
                 allerA(0);
             } else if (action === 'precedent') {
-                allerA(ply - 1);
+                reculer();
             } else if (action === 'suivant') {
-                allerA(ply + 1);
+                avancer();
             } else if (action === 'fin') {
                 allerA(donnees.positions.length - 1);
             } else if (action === 'tourner') {
@@ -250,24 +633,9 @@ function dessiner() {
         });
     }
 
-    // Glisser le doigt sur l'échiquier (téléphone) pour avancer / reculer
+    // Bouger les pièces avec la souris ou le doigt
     const plateau = conteneur.querySelector('#plateau');
-    let debutX = null;
-    plateau.addEventListener('touchstart', function (evenement) {
-        debutX = evenement.touches[0].clientX;
-    }, { passive: true });
-    plateau.addEventListener('touchend', function (evenement) {
-        if (debutX === null) {
-            return;
-        }
-        const ecart = evenement.changedTouches[0].clientX - debutX;
-        if (ecart > 40) {
-            allerA(ply - 1);
-        } else if (ecart < -40) {
-            allerA(ply + 1);
-        }
-        debutX = null;
-    });
+    plateau.addEventListener('pointerdown', surAppui);
 
     dessinerPanneau();
     dessinerPosition();
@@ -276,6 +644,9 @@ function dessiner() {
 
 // Le coup qui mène à la position affichée (null au départ)
 function coupAffiche() {
+    if (variante && variante.index > 0) {
+        return variante.coups[variante.index - 1];
+    }
     if (ply === 0) {
         return null;
     }
@@ -283,17 +654,36 @@ function coupAffiche() {
 }
 
 
-// Met à jour tout ce qui dépend du coup affiché
-function dessinerPosition() {
-    const partie = trouverPartie(idPartie);
-    const coup = coupAffiche();
+// L'évaluation à montrer dans la barre (null si on ne la connaît pas encore)
+function evalAffichee() {
+    if (variante && variante.index > 0) {
+        // Le dernier coup de la variante déjà classé par Stockfish
+        for (let i = variante.index - 1; i >= 0; i--) {
+            if (variante.coups[i].evalApres) {
+                return variante.coups[i].evalApres;
+            }
+        }
+        if (donnees.evals) {
+            return donnees.evals[variante.base];
+        }
+        return null;
+    }
+    if (donnees.evals) {
+        return donnees.evals[ply];
+    }
+    return null;
+}
 
-    // L'échiquier
-    const options = { fen: donnees.positions[ply], orientation: orientation };
+
+// Les options de l'échiquier pour la position affichée
+function optionsPlateau() {
+    const coup = coupAffiche();
+    const options = { fen: fenAffichee(), orientation: orientation };
+
     if (coup) {
         options.de = coup.de;
         options.a = coup.a;
-        if (donnees.analyse) {
+        if (coup.categorie && !coup.enCours) {
             options.categorie = coup.categorie;
             const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
             if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurUci) {
@@ -301,12 +691,41 @@ function dessinerPosition() {
             }
         }
     }
+
+    if (selection) {
+        options.selection = selection;
+        options.cibles = ciblesDe(selection);
+        options.fleche = null;
+    }
+
+    return options;
+}
+
+
+// Redessine seulement l'échiquier (ex. quand on choisit une pièce)
+function redessinerPlateau(enTrainDeGlisser) {
+    const options = optionsPlateau();
+    options.enTrainDeGlisser = enTrainDeGlisser === true;
+    dessinerEchiquier(conteneur.querySelector('#plateau'), options);
+}
+
+
+// Met à jour tout ce qui dépend du coup affiché
+function dessinerPosition(animer) {
+    const partie = trouverPartie(idPartie);
+    if (!partie || !donnees || !conteneur.querySelector('#plateau')) {
+        return;
+    }
+
+    // L'échiquier
+    const options = optionsPlateau();
+    options.animer = animer || null;
     dessinerEchiquier(conteneur.querySelector('#plateau'), options);
 
     // La barre d'évaluation
     const barre = conteneur.querySelector('#barre-eval');
-    if (donnees.evals) {
-        const ev = donnees.evals[ply];
+    const ev = evalAffichee();
+    if (ev) {
         const blancs = chancesBlancs(ev);
         barre.classList.remove('sans-eval');
         barre.classList.toggle('inversee', orientation === 'b');
@@ -383,10 +802,7 @@ function horlogeA(couleur) {
 
 function ligneJoueur(joueur, couleur, estMoi, partie) {
     const horloge = horlogeA(couleur);
-    let aLeTrait = false;
-    if (ply < donnees.positions.length) {
-        aLeTrait = donnees.positions[ply].split(' ')[1] === couleur;
-    }
+    const aLeTrait = fenAffichee().split(' ')[1] === couleur;
 
     let precision = '';
     if (donnees.analyse && donnees.analyse.precision[couleur] !== null) {
@@ -412,12 +828,17 @@ function ligneJoueur(joueur, couleur, estMoi, partie) {
 //  La carte "coach" qui explique le coup
 // -------------------------------------------------------------
 function contenuCoach(partie) {
+    if (variante && variante.index > 0) {
+        return contenuCoachVariante(partie);
+    }
+
     const coup = coupAffiche();
 
     if (!donnees.analyse) {
         if (!coup) {
             return '<div class="coach-tete"><span class="coach-titre">Position de départ</span></div>'
-                + '<p class="coach-texte">Tu peux déjà rejouer la partie pendant que Stockfish l\'analyse.</p>';
+                + '<p class="coach-texte">Tu peux déjà rejouer la partie pendant que Stockfish l\'analyse.</p>'
+                + '<p class="coach-astuce">' + ICONES.main + 'Bouge les pièces toi-même pour essayer d\'autres coups.</p>';
         }
         return '<div class="coach-tete"><span class="coach-titre"><b>' + echapper(coup.san) + '</b></span></div>'
             + '<p class="coach-texte">L\'explication arrive dès que l\'analyse est finie.</p>';
@@ -433,7 +854,8 @@ function contenuCoach(partie) {
         return '<div class="coach-tete"><span class="coach-titre">Début de la partie</span>'
             + '<span class="puce-eval">' + texteEval(donnees.evals[0]) + '</span></div>'
             + ouverture
-            + '<p class="coach-texte discret">Avance avec les flèches (ou glisse sur l\'échiquier), ou clique sur un coup.</p>'
+            + '<p class="coach-texte discret">Avance avec les flèches, ou clique sur un coup.</p>'
+            + '<p class="coach-astuce">' + ICONES.main + 'Bouge les pièces toi-même pour essayer d\'autres coups : Stockfish te dit si c\'est bon.</p>'
             + boutonsFautes(partie);
     }
 
@@ -468,6 +890,76 @@ function contenuCoach(partie) {
 }
 
 
+// La carte quand tu essaies tes propres coups
+function contenuCoachVariante(partie) {
+    const coup = coupAffiche();
+
+    // Les coups de la variante, en petites étiquettes cliquables
+    let etiquettes = '';
+    for (let i = 0; i < variante.coups.length; i++) {
+        const c = variante.coups[i];
+        const plyDuCoup = variante.base + i + 1;
+        let numero = '';
+        if (c.couleur === 'w') {
+            numero = Math.ceil(plyDuCoup / 2) + '. ';
+        } else if (i === 0) {
+            numero = Math.ceil(plyDuCoup / 2) + '… ';
+        }
+        let icone = '';
+        if (c.enCours) {
+            icone = '<span class="rond-chargement mini"></span>';
+        } else if (c.categorie) {
+            icone = iconeCategorie(c.categorie, 16);
+        }
+        etiquettes = etiquettes + '<button class="etiquette-variante' + (i === variante.index - 1 ? ' actif' : '') + '" data-index-variante="' + (i + 1) + '">'
+            + icone + '<span>' + numero + echapper(c.san) + '</span></button>';
+    }
+
+    const bandeau = '<div class="bandeau-variante">'
+        + '<div class="bandeau-variante-tete"><span class="badge-variante">Tes essais</span>'
+        + '<button class="bouton-petit" data-retour-partie>↩ Retour à la partie</button></div>'
+        + '<div class="etiquettes-variante">' + etiquettes + '</div>'
+        + '</div>';
+
+    if (coup.enCours) {
+        return bandeau
+            + '<div class="coach-tete"><span class="rond-chargement"></span>'
+            + '<div class="coach-titre-bloc"><span class="coach-qui">Ton essai</span>'
+            + '<span class="coach-titre"><b>' + echapper(coup.san) + '</b> <span class="discret">· Stockfish regarde ton coup…</span></span></div></div>';
+    }
+
+    if (coup.echec || !coup.categorie) {
+        return bandeau
+            + '<div class="coach-tete"><span class="coach-titre"><b>' + echapper(coup.san) + '</b></span></div>'
+            + '<p class="coach-texte">Impossible d\'analyser ce coup pour le moment.</p>';
+    }
+
+    const info = CATEGORIES[coup.categorie];
+    let meilleur = '';
+    const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
+    if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
+        meilleur = '<div class="coach-meilleur"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
+    }
+
+    let qui = 'Ton essai · pour l\'adversaire';
+    if (coup.couleur === partie.couleur) {
+        qui = 'Ton essai · pour toi';
+    }
+
+    return bandeau
+        + '<div class="coach-tete" style="--c:' + info.couleur + '">'
+        + pastille(coup.categorie, 'grand')
+        + '<div class="coach-titre-bloc">'
+        + '<span class="coach-qui">' + qui + '</span>'
+        + '<span class="coach-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
+        + '</div>'
+        + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span>'
+        + '</div>'
+        + '<p class="coach-texte">' + echapper(coup.explication) + '</p>'
+        + meilleur;
+}
+
+
 function boutonsFautes(partie) {
     // Trouver ta faute précédente et suivante
     let precedente = -1;
@@ -497,6 +989,20 @@ function boutonsFautes(partie) {
 
 
 function brancherCoach() {
+    const retour = conteneur.querySelector('#coach [data-retour-partie]');
+    if (retour) {
+        retour.addEventListener('click', retourALaPartie);
+    }
+
+    const etiquettes = conteneur.querySelectorAll('#coach [data-index-variante]');
+    for (let i = 0; i < etiquettes.length; i++) {
+        etiquettes[i].addEventListener('click', function () {
+            variante.index = parseInt(etiquettes[i].getAttribute('data-index-variante'));
+            selection = null;
+            dessinerPosition();
+        });
+    }
+
     const sauts = conteneur.querySelectorAll('#coach [data-saut]');
     for (let i = 0; i < sauts.length; i++) {
         sauts[i].addEventListener('click', function () {

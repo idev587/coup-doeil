@@ -23,8 +23,8 @@
     --rouge: #ff5d6c;
     --gris: #9aa3b5;
 
-    --case-claire: #e3e8f3;
-    --case-foncee: #7186b3;
+    --case-claire: #eeeed5;
+    --case-foncee: #7a9a57;
 
     --rayon: 18px;
     --ombre: 0 20px 50px -20px rgba(0, 0, 0, 0.6);
@@ -293,6 +293,10 @@ h1, h2, h3 {
     max-width: 1240px;
     margin: 0 auto;
     padding: 28px 20px 40px;
+}
+
+/* Petite apparition seulement quand on change de page (pas à chaque mise à jour) */
+#vue.entree {
     animation: apparaitre 0.35s ease;
 }
 
@@ -762,12 +766,12 @@ h1, h2, h3 {
 }
 
 .mini-faute {
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
     font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 6px;
-    color: var(--c);
-    background: color-mix(in srgb, var(--c) 16%, transparent);
+    color: var(--texte-2);
 }
 
 .etiquette {
@@ -835,30 +839,14 @@ h1, h2, h3 {
 
 /* ===== Pastilles de catégorie ===== */
 .pastille {
-    display: inline-grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    font-size: 12px;
-    font-weight: 800;
-    color: #fff;
+    display: inline-flex;
     flex-shrink: 0;
-    letter-spacing: -0.04em;
-    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    line-height: 0;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
 }
 
-.pastille-petit {
-    width: 18px;
-    height: 18px;
-    font-size: 9.5px;
-}
-
-.pastille-grand {
-    width: 40px;
-    height: 40px;
-    font-size: 17px;
+.icone-categorie {
+    display: block;
 }
 
 /* ===== Page d'une partie ===== */
@@ -1057,9 +1045,17 @@ h1, h2, h3 {
 }
 
 /* Échiquier */
-.plateau {
+.plateau-cadre {
     position: relative;
     flex: 1;
+    min-width: 0;
+}
+
+.plateau {
+    position: relative;
+    width: 100%;
+    cursor: pointer;
+    -webkit-touch-callout: none;
     aspect-ratio: 1 / 1;
     display: grid;
     grid-template-columns: repeat(8, 1fr);
@@ -1069,7 +1065,7 @@ h1, h2, h3 {
     box-shadow: 0 30px 60px -25px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
     user-select: none;
     -webkit-user-select: none;
-    touch-action: pan-y;
+    touch-action: none;
 }
 
 .case {
@@ -1117,7 +1113,101 @@ h1, h2, h3 {
     width: 12.5%;
     height: 12.5%;
     pointer-events: none;
-    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+    will-change: transform;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.22));
+}
+
+.piece-fantome {
+    opacity: 0.3;
+}
+
+/* La pièce qui suit le doigt / la souris */
+.piece-glissee {
+    position: fixed;
+    z-index: 1000;
+    pointer-events: none;
+    transform: scale(1.12);
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45));
+}
+
+.case-choisie {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    background: rgba(255, 220, 90, 0.62);
+    pointer-events: none;
+}
+
+/* Les petits points des coups possibles */
+.cible {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(circle, rgba(20, 30, 20, 0.28) 0 15%, transparent 16%);
+}
+
+.cible-prise {
+    background: radial-gradient(circle, transparent 0 66%, rgba(20, 30, 20, 0.3) 67% 80%, transparent 81%);
+}
+
+/* Le choix de la promotion */
+.choix-promotion {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 8, 14, 0.55);
+    border-radius: 10px;
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+
+.choix-promotion.visible {
+    display: flex;
+}
+
+.promotion-boite {
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--surface-pleine);
+    border: 1px solid var(--bord-fort);
+    text-align: center;
+    box-shadow: var(--ombre);
+}
+
+.promotion-boite > span {
+    font-weight: 700;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--texte-3);
+}
+
+.promotion-choix {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.promotion-choix button {
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+    background: var(--case-claire);
+    transition: transform 0.12s;
+}
+
+.promotion-choix button:hover {
+    transform: translateY(-2px) scale(1.05);
+}
+
+.promotion-choix img {
+    width: 100%;
+    height: 100%;
 }
 
 .fleches {
@@ -1130,22 +1220,20 @@ h1, h2, h3 {
 
 .pastille-plateau {
     position: absolute;
-    width: 5.2%;
-    height: 5.2%;
-    min-width: 18px;
-    min-height: 18px;
+    width: 5.6%;
+    height: 5.6%;
+    min-width: 20px;
+    min-height: 20px;
     transform: translate(var(--dx), var(--dy));
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    color: #fff;
-    font-weight: 800;
-    font-size: clamp(9px, 1.5vw, 13px);
-    letter-spacing: -0.04em;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.85);
     z-index: 3;
     pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
     animation: sauter 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.pastille-plateau svg {
+    width: 100%;
+    height: 100%;
 }
 
 @keyframes sauter {
@@ -1307,6 +1395,76 @@ h1, h2, h3 {
     border-left: 7px solid #2fd6a3;
     border-top: 6px solid transparent;
     border-bottom: 6px solid transparent;
+}
+
+.coach-astuce {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(139, 123, 255, 0.1);
+    border: 1px solid rgba(139, 123, 255, 0.25);
+    color: #cbc4ff;
+    font-size: 13.5px;
+}
+
+/* Tes essais (variante) */
+.bandeau-variante {
+    margin: -4px -4px 14px;
+    padding: 10px 12px 12px;
+    border-radius: 14px;
+    background: rgba(139, 123, 255, 0.09);
+    border: 1px solid rgba(139, 123, 255, 0.3);
+}
+
+.bandeau-variante-tete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.badge-variante {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    background: var(--degrade);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.etiquettes-variante {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.etiquette-variante {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px 4px 6px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--bord);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.etiquette-variante.actif {
+    border-color: var(--violet);
+    background: rgba(139, 123, 255, 0.2);
+}
+
+.rond-chargement.mini {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
 }
 
 .coach-actions {
@@ -1925,7 +2083,9 @@ h1, h2, h3 {
 
 .fenetre-boite {
     width: 100%;
-    max-width: 440px;
+    max-width: 460px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
     padding: 24px;
     border-radius: 22px;
     background: var(--surface-pleine);
@@ -1964,6 +2124,64 @@ h1, h2, h3 {
     display: block;
     font-weight: 600;
     margin: 16px 0 8px;
+}
+
+/* Choix des pièces et de l'échiquier */
+.choix-visuels {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+}
+
+.choix-visuel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    border-radius: 12px;
+    border: 1px solid var(--bord);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--texte-2);
+    transition: all 0.15s;
+}
+
+.choix-visuel:hover {
+    border-color: var(--bord-fort);
+    color: var(--texte);
+}
+
+.choix-visuel.actif {
+    border-color: var(--violet);
+    background: rgba(139, 123, 255, 0.16);
+    color: var(--texte);
+}
+
+.apercu-pieces {
+    display: flex;
+    border-radius: 7px;
+    overflow: hidden;
+    background: linear-gradient(90deg, var(--case-claire) 50%, var(--case-foncee) 50%);
+}
+
+.apercu-pieces img {
+    width: 26px;
+    height: 26px;
+}
+
+.apercu-plateau {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 40px;
+    height: 40px;
+    border-radius: 7px;
+    overflow: hidden;
+}
+
+.apercu-plateau i {
+    display: block;
 }
 
 /* ===== Pied de page ===== */

@@ -7,6 +7,7 @@
 import { etat, NOMS_CADENCES, moiEtAdversaire, estAnalysable, echapper } from '../etat.js';
 import { estAnalysee, ajouterALaFile } from '../file-analyse.js';
 import { iconeCadence } from '../icones.js';
+import { iconeCategorie } from '../categories.js';
 import { decouperOuverture } from '../ouvertures-fr.js';
 
 
@@ -224,14 +225,12 @@ function etatAnalyse(partie) {
         const precision = analyse.precision[partie.couleur];
         const compte = analyse.compte[partie.couleur];
         let fautes = '';
-        if (compte.gaffe) {
-            fautes = fautes + '<span class="mini-faute" style="--c:#e5453a">??' + compte.gaffe + '</span>';
-        }
-        if (compte.erreur) {
-            fautes = fautes + '<span class="mini-faute" style="--c:#f5994a">?' + compte.erreur + '</span>';
-        }
-        if (compte.brillant) {
-            fautes = fautes + '<span class="mini-faute" style="--c:#1fc7b6">!!' + compte.brillant + '</span>';
+        const aMontrer = ['brillant', 'genial', 'erreur', 'gaffe'];
+        for (let k = 0; k < aMontrer.length; k++) {
+            const nombre = compte[aMontrer[k]];
+            if (nombre) {
+                fautes = fautes + '<span class="mini-faute">' + iconeCategorie(aMontrer[k], 15) + nombre + '</span>';
+            }
         }
         return '<div class="precision-carte">'
             + '<b style="color:' + couleurPrecision(precision) + '">' + precision.toFixed(1) + '</b>'

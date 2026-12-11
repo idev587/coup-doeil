@@ -14,6 +14,8 @@ Le bilan de tes parties **chess.com**, analysées **gratuitement** par **Stockfi
 - **Explication simple** pour chaque coup (« ta tour en a1 peut être prise… »)
 - **Meilleur coup** affiché avec une flèche
 - **Courbe d'évaluation** et **rejouer la partie** coup par coup
+- **Bouge les pièces toi-même** (glisser ou cliquer) : essaie d'autres coups, pour toi et pour l'adversaire, et Stockfish te dit en direct si c'est bon
+- **Choisis tes pièces et ton échiquier** dans les réglages (Maestro, Staunty, Cardinal, California, Classique · Vert, Bois, Glacier, Ardoise, Nuit)
 - **Gestion du temps** : temps passé sur chaque coup + conseils
 - **Stats d'ouvertures** : avec quoi tu gagnes et tu perds
 - **Erreurs qui reviennent** : tes fautes les plus fréquentes sur toutes tes parties
@@ -38,6 +40,7 @@ js/pgn.js               lit le PGN (coups + horloges)
 js/moteur.js            parle avec Stockfish
 js/analyse.js           classe les coups, précision, explications
 js/file-analyse.js      file d'attente des analyses
+js/explorateur.js       classe en direct les coups que tu essaies
 js/livre.js             livre d'ouvertures (coups "Théorie")
 js/echiquier.js         dessine l'échiquier
 js/graphiques.js        graphiques en SVG
@@ -59,7 +62,7 @@ Puis ouvrir http://localhost:8000
 - [Stockfish](https://stockfishchess.org) et [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
 - [chess.js](https://github.com/jhlywa/chess.js) (BSD-2)
 - Ouvertures : [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
-- Pièces : Colin M.L. Burnett (GPL)
+- Pièces : Maestro, Staunty, Cardinal par sadsnake1 et California par Jerry S. (CC BY-NC-SA 4.0), Classique par Colin M.L. Burnett (GPLv2+), via lichess
 - Formule de précision inspirée de celle, publique, de lichess
 
 Projet indépendant, non affilié à chess.com. Licence : GPL-3.0.

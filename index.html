@@ -51,7 +51,7 @@
 
     <footer class="pied">
         <p>Coup d'Œil analyse tes parties avec <b>Stockfish 19</b>, directement dans ton navigateur. Gratuit, sans compte, rien n'est envoyé ailleurs.</p>
-        <p class="discret">Parties : API publique de chess.com · Ouvertures : base libre de lichess · Pièces : Colin M.L. Burnett (GPL) · Projet indépendant, non affilié à chess.com.</p>
+        <p class="discret">Parties : API publique de chess.com · Ouvertures : base libre de lichess · Pièces : sadsnake1 et Jerry S. (CC BY-NC-SA 4.0), Colin M.L. Burnett (GPL) · Projet indépendant, non affilié à chess.com.</p>
     </footer>
 
     <!-- ===== Menu du bas (téléphone) ===== -->
@@ -87,6 +87,12 @@
     <div class="fenetre" id="fenetre-reglages">
         <form class="fenetre-boite" id="formulaire-reglages">
             <h2>Réglages</h2>
+
+            <span class="etiquette-champ">Pièces</span>
+            <div class="choix-visuels" id="choix-pieces"></div>
+
+            <span class="etiquette-champ">Échiquier</span>
+            <div class="choix-visuels" id="choix-plateau"></div>
 
             <label class="etiquette-champ" for="choix-profondeur">Qualité de l'analyse</label>
             <select class="champ" id="choix-profondeur">

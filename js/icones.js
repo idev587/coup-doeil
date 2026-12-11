@@ -24,6 +24,7 @@ export const ICONES = {
     eclair: svg('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', 14),
     cible: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'),
     sablier: svg('<path d="M6 2h12M6 22h12"/><path d="M7 2c0 5 10 6 10 10s-10 5-10 10"/><path d="M17 2c0 5-10 6-10 10s10 5 10 10"/>'),
+    main: svg('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5"/><path d="M14 10.5V5.5a1.5 1.5 0 0 1 3 0v5"/><path d="M17 10.5V8a1.5 1.5 0 0 1 3 0v6c0 4-2.5 7-6.5 7h-1c-2.4 0-3.8-.9-5.2-2.6L4.6 15a1.6 1.6 0 0 1 2.4-2l1 1"/>', 16),
     trophee: svg('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 21h8M9 17h6"/>')
 };
 

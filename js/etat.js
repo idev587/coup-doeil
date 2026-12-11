@@ -32,7 +32,9 @@ export const etat = {
 
     reglages: {
         profondeur: lireReglage('profondeur', 18),
-        nbAuto: lireReglage('nbAuto', 10)
+        nbAuto: lireReglage('nbAuto', 10),
+        pieces: lireReglage('pieces', 'maestro'),
+        plateau: lireReglage('plateau', 'vert')
     }
 };
 
@@ -75,6 +77,24 @@ export function moiEtAdversaire(partie) {
 export function estAnalysable(partie) {
     return partie.regles === 'chess' && partie.pgn !== '';
 }
+
+
+// Les jeux de pièces et les couleurs d'échiquier au choix
+export const JEUX_PIECES = [
+    { cle: 'maestro', nom: 'Maestro' },
+    { cle: 'staunty', nom: 'Staunty' },
+    { cle: 'cardinal', nom: 'Cardinal' },
+    { cle: 'california', nom: 'California' },
+    { cle: 'classique', nom: 'Classique' }
+];
+
+export const PLATEAUX = [
+    { cle: 'vert', nom: 'Vert', claire: '#eeeed5', foncee: '#7a9a57' },
+    { cle: 'bois', nom: 'Bois', claire: '#f0d9b5', foncee: '#b58863' },
+    { cle: 'glacier', nom: 'Glacier', claire: '#e3e8f3', foncee: '#7186b3' },
+    { cle: 'ardoise', nom: 'Ardoise', claire: '#dee3e6', foncee: '#8ca2ad' },
+    { cle: 'nuit', nom: 'Nuit', claire: '#c6cbd8', foncee: '#4d5874' }
+];
 
 
 export const NOMS_CADENCES = {
