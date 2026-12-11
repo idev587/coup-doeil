@@ -1336,6 +1336,20 @@ h1, h2, h3 {
     border-color: var(--bord-fort);
 }
 
+/* Ordinateur : hauteur minimum, pour que le reste bouge le moins possible */
+@media (min-width: 1021px) {
+    .carte-coach {
+        min-height: 236px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .carte-coach .coach-actions {
+        margin-top: auto;
+        padding-top: 12px;
+    }
+}
+
 .coach-tete {
     display: flex;
     align-items: center;

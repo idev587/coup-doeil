@@ -1040,8 +1040,10 @@ function dessinerPanneau() {
     }
     const partie = trouverPartie(idPartie);
 
-    let html = '<div class="carte-coach carte-verre" id="coach"></div>'
-        + barreDeControles('controles controles-panneau');
+    // Les boutons sont EN HAUT : comme ça ils ne bougent jamais,
+    // peu importe la longueur du texte de la carte en dessous.
+    let html = barreDeControles('controles controles-panneau')
+        + '<div class="carte-coach carte-verre" id="coach"></div>';
 
     if (donnees.analyse) {
         html = html + '<div class="carte-verre bloc-graphe" id="graphe" title="Clique pour aller à ce moment"></div>';
