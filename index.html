@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Coup d'Œil · Bilan de tes parties d'échecs</title>
+    <meta name="description" content="Le bilan de tes parties chess.com, analysées gratuitement par Stockfish dans ton navigateur.">
+    <meta name="theme-color" content="#07090f">
+    <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <div class="lueurs" aria-hidden="true"></div>
+
+    <!-- ===== En-tête ===== -->
+    <header class="entete">
+        <div class="entete-interieur">
+            <a class="logo" href="#/">
+                <img src="img/logo.svg" alt="" width="34" height="34">
+                <span>Coup d'<b>Œil</b></span>
+            </a>
+
+            <nav class="menu">
+                <a href="#/" data-onglet="parties">Parties</a>
+                <a href="#/ouvertures" data-onglet="ouvertures">Ouvertures</a>
+                <a href="#/erreurs" data-onglet="erreurs">Mes erreurs</a>
+            </nav>
+
+            <div class="entete-droite">
+                <button class="indicateur-analyse" id="indicateur-analyse" title="Voir la partie en cours d'analyse">
+                    <span class="rond-chargement petit"></span>
+                    <span id="texte-indicateur">Analyse</span>
+                </button>
+                <button class="bouton-compte" id="bouton-compte" title="Changer de compte">
+                    <span class="avatar-compte" id="avatar-compte"></span>
+                    <span id="nom-compte"></span>
+                </button>
+                <button class="bouton-icone" id="bouton-reglages" title="Réglages">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===== La page affichée ===== -->
+    <main id="vue"></main>
+
+    <footer class="pied">
+        <p>Coup d'Œil analyse tes parties avec <b>Stockfish 19</b>, directement dans ton navigateur. Gratuit, sans compte, rien n'est envoyé ailleurs.</p>
+        <p class="discret">Parties : API publique de chess.com · Ouvertures : base libre de lichess · Pièces : Colin M.L. Burnett (GPL) · Projet indépendant, non affilié à chess.com.</p>
+    </footer>
+
+    <!-- ===== Menu du bas (téléphone) ===== -->
+    <nav class="menu-bas">
+        <a href="#/" data-onglet="parties">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+            <span>Parties</span>
+        </a>
+        <a href="#/ouvertures" data-onglet="ouvertures">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M19 17v4H6a2 2 0 0 1-2-2"/></svg>
+            <span>Ouvertures</span>
+        </a>
+        <a href="#/erreurs" data-onglet="erreurs">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+            <span>Mes erreurs</span>
+        </a>
+    </nav>
+
+    <!-- ===== Fenêtre : changer de compte ===== -->
+    <div class="fenetre" id="fenetre-compte">
+        <form class="fenetre-boite" id="formulaire-compte">
+            <h2>Changer de compte</h2>
+            <p class="discret">Écris le pseudo chess.com dont tu veux voir le bilan.</p>
+            <input class="champ" id="champ-pseudo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ex. Jtesmoke">
+            <div class="rangee-boutons">
+                <button type="button" class="bouton-fantome" data-fermer>Annuler</button>
+                <button type="submit" class="bouton-principal">Voir ce compte</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- ===== Fenêtre : réglages ===== -->
+    <div class="fenetre" id="fenetre-reglages">
+        <form class="fenetre-boite" id="formulaire-reglages">
+            <h2>Réglages</h2>
+
+            <label class="etiquette-champ" for="choix-profondeur">Qualité de l'analyse</label>
+            <select class="champ" id="choix-profondeur">
+                <option value="14">Rapide (profondeur 14)</option>
+                <option value="18">Normale (profondeur 18) · conseillé</option>
+                <option value="22">Profonde (profondeur 22) · plus lent</option>
+            </select>
+            <p class="discret petit-texte">Plus c'est profond, plus c'est précis, mais plus c'est long. Ça s'applique aux prochaines analyses.</p>
+
+            <label class="etiquette-champ" for="choix-auto">Analyse automatique</label>
+            <select class="champ" id="choix-auto">
+                <option value="5">Mes 5 dernières parties</option>
+                <option value="10">Mes 10 dernières parties</option>
+                <option value="20">Mes 20 dernières parties</option>
+                <option value="40">Mes 40 dernières parties</option>
+            </select>
+            <p class="discret petit-texte">Quand tu ouvres le site, tes nouvelles parties s'analysent toutes seules.</p>
+
+            <div class="rangee-boutons">
+                <button type="button" class="bouton-danger" id="bouton-effacer">Effacer les analyses</button>
+                <button type="submit" class="bouton-principal">Enregistrer</button>
+            </div>
+        </form>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
