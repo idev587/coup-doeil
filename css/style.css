@@ -114,6 +114,37 @@ h1, h2, h3 {
     box-shadow: var(--ombre);
 }
 
+/* ===== Bandeau "nouvelle version" ===== */
+.bandeau-maj {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 200;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 10px 10px 18px;
+    border-radius: 16px;
+    background: var(--surface-pleine);
+    border: 1px solid var(--bord-fort);
+    box-shadow: var(--ombre);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.bandeau-maj.visible {
+    display: flex;
+}
+
+@media (max-width: 720px) {
+    .bandeau-maj {
+        bottom: calc(84px + env(safe-area-inset-bottom));
+        white-space: normal;
+        width: calc(100% - 24px);
+    }
+}
+
 /* ===== En-tête ===== */
 .entete {
     position: sticky;
@@ -1245,8 +1276,23 @@ h1, h2, h3 {
     display: flex;
     justify-content: center;
     gap: 10px;
-    margin-top: 14px;
-    padding-left: 34px;
+}
+
+/* Ordinateur : les boutons sont à droite, sous la carte du coup */
+.controles-plateau {
+    display: none;
+}
+
+.controles-panneau {
+    padding: 10px;
+    border-radius: var(--rayon);
+    background: var(--surface);
+    border: 1px solid var(--bord);
+}
+
+.controles-panneau .bouton-rond-grand {
+    flex: 1;
+    max-width: 120px;
 }
 
 .bouton-rond {
@@ -1469,9 +1515,21 @@ h1, h2, h3 {
 
 .coach-actions {
     display: flex;
+    justify-content: space-between;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 12px;
     flex-wrap: wrap;
+}
+
+.lien-faute {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--texte-3);
+    padding: 2px 0;
+}
+
+.lien-faute:hover:not(:disabled) {
+    color: var(--texte);
 }
 
 .bloc-graphe {
@@ -2221,6 +2279,16 @@ h1, h2, h3 {
         max-width: 620px;
         width: 100%;
         justify-self: center;
+    }
+
+    .controles-plateau {
+        display: flex;
+        margin-top: 14px;
+        padding-left: 34px;
+    }
+
+    .controles-panneau {
+        display: none;
     }
 
     .tuiles {

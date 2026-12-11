@@ -41,6 +41,7 @@ js/moteur.js            parle avec Stockfish
 js/analyse.js           classe les coups, précision, explications
 js/file-analyse.js      file d'attente des analyses
 js/explorateur.js       classe en direct les coups que tu essaies
+js/version.js           numéro de version + mise à jour automatique
 js/livre.js             livre d'ouvertures (coups "Théorie")
 js/echiquier.js         dessine l'échiquier
 js/graphiques.js        graphiques en SVG
@@ -48,6 +49,11 @@ js/vues/                les pages (accueil, partie, ouvertures, erreurs)
 engine/                 Stockfish 19 (WebAssembly)
 data/book.json          ~8000 positions d'ouvertures
 ```
+
+## Mettre à jour le site
+
+Changer le numéro dans `version.json` **et** dans `js/version.js` (le même).
+Les onglets déjà ouverts voient la nouvelle version et se rechargent.
 
 ## Lancer en local
 

@@ -597,20 +597,42 @@ function dessiner() {
         + '<div class="plateau-cadre"><div class="plateau" id="plateau"></div><div class="choix-promotion" id="choix-promotion"></div></div>'
         + '</div>'
         + '<div class="joueur" id="joueur-bas"></div>'
-        + '<div class="controles">'
-        + '<button class="bouton-rond" data-aller="debut" title="Début">' + ICONES.debut + '</button>'
-        + '<button class="bouton-rond bouton-rond-grand" data-aller="precedent" title="Coup précédent">' + ICONES.precedent + '</button>'
-        + '<button class="bouton-rond bouton-rond-grand" data-aller="suivant" title="Coup suivant">' + ICONES.suivant + '</button>'
-        + '<button class="bouton-rond" data-aller="fin" title="Fin">' + ICONES.fin + '</button>'
-        + '<button class="bouton-rond" data-aller="tourner" title="Tourner l\'échiquier">' + ICONES.tourner + '</button>'
-        + '</div>'
+        + barreDeControles('controles controles-plateau')
         + '</div>'
 
         + '<div class="colonne-panneau" id="panneau"></div>'
         + '</div>'
         + '</div>';
 
-    const boutons = conteneur.querySelectorAll('[data-aller]');
+    brancherControles(conteneur.querySelector('.colonne-plateau'));
+
+    // Bouger les pièces avec la souris ou le doigt
+    const plateau = conteneur.querySelector('#plateau');
+    plateau.addEventListener('pointerdown', surAppui);
+
+    dessinerPanneau();
+    dessinerPosition();
+}
+
+
+// Les boutons pour avancer / reculer coup par coup.
+// Ils sont à 2 endroits : à droite (ordinateur) et sous l'échiquier (téléphone).
+function barreDeControles(classe) {
+    return '<div class="' + classe + '">'
+        + '<button class="bouton-rond" data-aller="debut" title="Début">' + ICONES.debut + '</button>'
+        + '<button class="bouton-rond bouton-rond-grand" data-aller="precedent" title="Coup précédent (←)">' + ICONES.precedent + '</button>'
+        + '<button class="bouton-rond bouton-rond-grand" data-aller="suivant" title="Coup suivant (→)">' + ICONES.suivant + '</button>'
+        + '<button class="bouton-rond" data-aller="fin" title="Fin">' + ICONES.fin + '</button>'
+        + '<button class="bouton-rond" data-aller="tourner" title="Tourner l\'échiquier">' + ICONES.tourner + '</button>'
+        + '</div>';
+}
+
+
+function brancherControles(zone) {
+    if (!zone) {
+        return;
+    }
+    const boutons = zone.querySelectorAll('[data-aller]');
     for (let i = 0; i < boutons.length; i++) {
         boutons[i].addEventListener('click', function () {
             const action = boutons[i].getAttribute('data-aller');
@@ -632,13 +654,6 @@ function dessiner() {
             }
         });
     }
-
-    // Bouger les pièces avec la souris ou le doigt
-    const plateau = conteneur.querySelector('#plateau');
-    plateau.addEventListener('pointerdown', surAppui);
-
-    dessinerPanneau();
-    dessinerPosition();
 }
 
 
@@ -982,8 +997,8 @@ function boutonsFautes(partie) {
     }
 
     return '<div class="coach-actions">'
-        + '<button class="bouton-petit" data-saut="' + precedente + '"' + (precedente === -1 ? ' disabled' : '') + '>← Ta faute précédente</button>'
-        + '<button class="bouton-petit" data-saut="' + suivante + '"' + (suivante === -1 ? ' disabled' : '') + '>Ta faute suivante →</button>'
+        + '<button class="lien-faute" data-saut="' + precedente + '"' + (precedente === -1 ? ' disabled' : '') + '>← Ta faute précédente</button>'
+        + '<button class="lien-faute" data-saut="' + suivante + '"' + (suivante === -1 ? ' disabled' : '') + '>Ta faute suivante →</button>'
         + '</div>';
 }
 
@@ -1025,7 +1040,8 @@ function dessinerPanneau() {
     }
     const partie = trouverPartie(idPartie);
 
-    let html = '<div class="carte-coach carte-verre" id="coach"></div>';
+    let html = '<div class="carte-coach carte-verre" id="coach"></div>'
+        + barreDeControles('controles controles-panneau');
 
     if (donnees.analyse) {
         html = html + '<div class="carte-verre bloc-graphe" id="graphe" title="Clique pour aller à ce moment"></div>';
@@ -1055,6 +1071,7 @@ function dessinerPanneau() {
     html = html + '</div>';
 
     panneau.innerHTML = html;
+    brancherControles(panneau);
 
     // Clics
     const boutonsOnglets = panneau.querySelectorAll('[data-onglet-partie]');

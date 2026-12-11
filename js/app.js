@@ -16,6 +16,7 @@ import { chargerLivre, trouverOuverture } from './livre.js';
 import { lirePgn } from './pgn.js';
 import { nomDepuisLienChessCom } from './ouvertures-fr.js';
 import { remplirFileAuto, viderFile } from './file-analyse.js';
+import { VERSION, verifierMiseAJour } from './version.js';
 
 import * as pageAccueil from './vues/accueil.js';
 import * as pagePartie from './vues/partie.js';
@@ -48,6 +49,16 @@ async function demarrer() {
     appliquerApparence();
     installerEntete();
     installerFenetres();
+
+    // Nouvelle version du site ? (au démarrage, puis toutes les 5 minutes)
+    document.getElementById('version-site').textContent = 'Version ' + VERSION;
+    document.getElementById('bouton-maj').addEventListener('click', function () {
+        window.location.reload();
+    });
+    verifierMiseAJour(true);
+    setInterval(function () {
+        verifierMiseAJour(false);
+    }, 5 * 60 * 1000);
 
     window.addEventListener('hashchange', afficherPage);
     abonner(surChangement);
