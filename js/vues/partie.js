@@ -883,7 +883,7 @@ function contenuCoach(partie) {
     let meilleur = '';
     const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
     if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
-        meilleur = '<div class="coach-meilleur"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
+        meilleur = boiteMeilleurCoup(coup);
     }
 
     let temps = '';
@@ -953,7 +953,7 @@ function contenuCoachVariante(partie) {
     let meilleur = '';
     const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
     if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
-        meilleur = '<div class="coach-meilleur"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
+        meilleur = boiteMeilleurCoup(coup);
     }
 
     let qui = 'Ton essai · pour l\'adversaire';
@@ -972,6 +972,20 @@ function contenuCoachVariante(partie) {
         + '</div>'
         + '<p class="coach-texte">' + echapper(coup.explication) + '</p>'
         + meilleur;
+}
+
+
+// La boîte verte : le meilleur coup + pourquoi + la suite prévue
+function boiteMeilleurCoup(coup) {
+    let html = '<div class="coach-meilleur">'
+        + '<div class="coach-meilleur-tete"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
+    if (coup.pourquoiMeilleur) {
+        html = html + '<p class="coach-pourquoi">' + echapper(coup.pourquoiMeilleur) + '</p>';
+    }
+    if (coup.suiteMeilleure) {
+        html = html + '<p class="coach-suite">Suite : ' + echapper(coup.suiteMeilleure) + '</p>';
+    }
+    return html + '</div>';
 }
 
 
@@ -1156,10 +1170,18 @@ function ongletResume(partie) {
     const pMoi = analyse.precision[partie.couleur];
     const pAdv = analyse.precision[couleurAdversaire];
 
+    // La précision de chess.com, si tu as fait le bilan là-bas aussi
+    let chessComMoi = '';
+    let chessComAdv = '';
+    if (partie.precisionChessCom) {
+        chessComMoi = '<span class="precision-chesscom">chess.com : ' + partie.precisionChessCom[partie.couleur].toFixed(1) + '</span>';
+        chessComAdv = '<span class="precision-chesscom">chess.com : ' + partie.precisionChessCom[couleurAdversaire].toFixed(1) + '</span>';
+    }
+
     let html = '<div class="duo-precision">'
-        + '<div class="precision-bloc"><span class="discret">Toi</span><b style="color:' + couleurPrecision(pMoi) + '">' + (pMoi !== null ? pMoi.toFixed(1) : '–') + '</b><span class="nom-court">' + echapper(joueurs.moi.nom) + '</span></div>'
+        + '<div class="precision-bloc"><span class="discret">Toi</span><b style="color:' + couleurPrecision(pMoi) + '">' + (pMoi !== null ? pMoi.toFixed(1) : '–') + '</b><span class="nom-court">' + echapper(joueurs.moi.nom) + '</span>' + chessComMoi + '</div>'
         + '<div class="precision-centre">Précision</div>'
-        + '<div class="precision-bloc"><span class="discret">Adversaire</span><b style="color:' + couleurPrecision(pAdv) + '">' + (pAdv !== null ? pAdv.toFixed(1) : '–') + '</b><span class="nom-court">' + echapper(joueurs.adversaire.nom) + '</span></div>'
+        + '<div class="precision-bloc"><span class="discret">Adversaire</span><b style="color:' + couleurPrecision(pAdv) + '">' + (pAdv !== null ? pAdv.toFixed(1) : '–') + '</b><span class="nom-court">' + echapper(joueurs.adversaire.nom) + '</span>' + chessComAdv + '</div>'
         + '</div>';
 
     // Le tableau des catégories

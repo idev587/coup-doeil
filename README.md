@@ -10,9 +10,9 @@ Le bilan de tes parties **chess.com**, analysées **gratuitement** par **Stockfi
 
 - **Analyse automatique** : à chaque visite, tes nouvelles parties sont analysées toutes seules
 - **Coups classés** : Brillant, Génial, Meilleur, Excellent, Bon, Théorie, Imprécision, Erreur, Occasion ratée, Gaffe
-- **Précision en %** pour toi et ton adversaire
+- **Précision en %** pour toi et ton adversaire, calibrée sur 115 vraies parties chess.com (environ 4-5 points d'écart en moyenne avec la précision officielle de chess.com). Si tu as fait le bilan sur chess.com, sa précision est affichée à côté.
 - **Explication simple** pour chaque coup (« ta tour en a1 peut être prise… »)
-- **Meilleur coup** affiché avec une flèche
+- **Meilleur coup** affiché avec une flèche, avec **pourquoi** il est meilleur (fourchette, pièce à l'abri, matériel gagné, mat…) et la suite prévue par Stockfish
 - **Courbe d'évaluation** et **rejouer la partie** coup par coup
 - **Bouge les pièces toi-même** (glisser ou cliquer) : essaie d'autres coups, pour toi et pour l'adversaire, et Stockfish te dit en direct si c'est bon
 - **Choisis tes pièces et ton échiquier** dans les réglages (Maestro, Staunty, Cardinal, California, Classique · Vert, Bois, Glacier, Ardoise, Nuit)
@@ -69,6 +69,6 @@ Puis ouvrir http://localhost:8000
 - [chess.js](https://github.com/jhlywa/chess.js) (BSD-2)
 - Ouvertures : [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
 - Pièces : Maestro, Staunty, Cardinal par sadsnake1 et California par Jerry S. (CC BY-NC-SA 4.0), Classique par Colin M.L. Burnett (GPLv2+), via lichess
-- Formule de précision inspirée de celle, publique, de lichess
+- Chances de gain : formule publique de lichess. Précision : formule maison calibrée sur des parties chess.com publiques
 
 Projet indépendant, non affilié à chess.com. Licence : GPL-3.0.

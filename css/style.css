@@ -1423,9 +1423,6 @@ h1, h2, h3 {
 }
 
 .coach-meilleur {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin-top: 12px;
     padding: 10px 12px;
     border-radius: 12px;
@@ -1433,6 +1430,25 @@ h1, h2, h3 {
     border: 1px solid rgba(47, 214, 163, 0.28);
     color: #9ff0d6;
     font-size: 14px;
+}
+
+.coach-meilleur-tete {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.coach-pourquoi {
+    margin: 6px 0 0;
+    color: #d6f7ec;
+    font-size: 14px;
+}
+
+.coach-suite {
+    margin: 4px 0 0;
+    color: rgba(159, 240, 214, 0.65);
+    font-size: 12.5px;
+    font-weight: 600;
 }
 
 .coach-meilleur b {
@@ -1660,6 +1676,13 @@ h1, h2, h3 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.precision-chesscom {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--texte-3);
+    margin-top: 2px;
 }
 
 .precision-centre {

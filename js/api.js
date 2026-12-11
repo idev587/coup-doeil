@@ -130,7 +130,14 @@ export function preparerPartie(jeu, pseudo) {
         resultat = 'nulle';
     }
 
+    // La précision de chess.com (seulement si la partie a été revue sur chess.com)
+    let precisionChessCom = null;
+    if (jeu.accuracies && jeu.accuracies.white !== undefined && jeu.accuracies.black !== undefined) {
+        precisionChessCom = { w: parseFloat(jeu.accuracies.white), b: parseFloat(jeu.accuracies.black) };
+    }
+
     return {
+        precisionChessCom: precisionChessCom,
         id: jeu.uuid || jeu.url,
         url: jeu.url,
         pgn: jeu.pgn || '',

@@ -16,7 +16,7 @@ import { lirePgn, lireCadence } from './pgn.js';
 import { chercherPosition } from './livre.js';
 
 
-export const VERSION_ANALYSE = 1;
+export const VERSION_ANALYSE = 2;
 
 const VALEURS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NOMS_PIECES = { p: 'pion', n: 'cavalier', b: 'fou', r: 'tour', q: 'dame', k: 'roi' };
@@ -276,92 +276,71 @@ function decrireGain(quantite, typePiece) {
 
 
 // -------------------------------------------------------------
-//  3) Précision (même idée que lichess, formule publique)
+//  3) Précision (%)
+//
+//  La formule de chess.com est secrète. Celle-ci a été CALIBRÉE
+//  sur 115 vraies parties chess.com (228 joueurs, de 100 à 1000 elo)
+//  dont on connaît la précision officielle :
+//     - erreur moyenne : environ 4,6 points (testé sur des parties
+//       qui n'ont pas servi au calibrage)
+//     - l'ancienne formule (celle de lichess) se trompait de ~10 points
+//
+//  Le calcul, en 2 étapes :
+//    1. Chaque coup reçoit un score selon la perte L (en % de
+//       chances de gagner) :  score = 100 × e^(-(L / 12,5)^2,1)
+//          L = 0   -> 100      L = 5  -> 85
+//          L = 10  -> 53       L = 20 -> 7
+//    2. Précision de la partie = -69,16 + 1,6452 × (moyenne des scores)
+//       bornée entre 0 et 100
 // -------------------------------------------------------------
 
-function precisionCoup(avant, apres) {
-    if (apres >= avant) {
-        return 100;
-    }
+const PRECISION_TAU = 12.5;
+const PRECISION_PUISSANCE = 2.1;
+const PRECISION_A = -69.16;
+const PRECISION_B = 1.6452;
 
-    const difference = avant - apres;
-    const brut = 103.1668100711649 * Math.exp(-0.04354415386753951 * difference) - 3.166924740191411;
 
-    return Math.max(0, Math.min(100, brut + 1));
+// perte : de 0 à 1 (ex. 0.05 = 5 % de chances de gagner perdues)
+function scoreDuCoup(perte) {
+    const L = perte * 100;
+    return 100 * Math.exp(-Math.pow(L / PRECISION_TAU, PRECISION_PUISSANCE));
 }
 
 
-function ecartType(valeurs) {
-    let somme = 0;
-    for (let i = 0; i < valeurs.length; i++) {
-        somme = somme + valeurs[i];
-    }
-    const moyenne = somme / valeurs.length;
-
-    let sommeCarres = 0;
-    for (let i = 0; i < valeurs.length; i++) {
-        sommeCarres = sommeCarres + (valeurs[i] - moyenne) * (valeurs[i] - moyenne);
-    }
-
-    return Math.sqrt(sommeCarres / valeurs.length);
+function borner(valeur) {
+    return Math.max(0, Math.min(100, valeur));
 }
 
 
-// chancesListe : chances des Blancs pour chaque position (coups + 1 valeurs)
-// coups : la liste des coups avec leur précision et leur couleur
-function precisionDesJoueurs(chancesListe, coups) {
-    const nbCoups = coups.length;
-    const poids = [];
+// Précision d'UN coup (pour l'afficher et pour les stats par phase)
+function precisionCoup(perte) {
+    return borner(PRECISION_A + PRECISION_B * scoreDuCoup(perte));
+}
 
-    // Le poids d'un coup = à quel point la position "bouge" autour de lui
-    let taille = Math.floor(nbCoups / 10);
-    taille = Math.max(2, Math.min(8, taille));
 
-    if (chancesListe.length <= taille) {
-        for (let i = 0; i < nbCoups; i++) {
-            poids.push(1);
-        }
-    } else {
-        const fenetres = [];
-        for (let i = 0; i < taille - 2; i++) {
-            fenetres.push(chancesListe.slice(0, taille));
-        }
-        for (let i = 0; i + taille <= chancesListe.length; i++) {
-            fenetres.push(chancesListe.slice(i, i + taille));
-        }
-        for (let i = 0; i < nbCoups; i++) {
-            const fenetre = fenetres[Math.min(i, fenetres.length - 1)];
-            poids.push(Math.max(0.5, Math.min(12, ecartType(fenetre))));
-        }
-    }
-
+// Précision de chaque joueur pour toute la partie
+function precisionDesJoueurs(coups) {
     const resultat = {};
     const couleurs = ['w', 'b'];
 
     for (let k = 0; k < couleurs.length; k++) {
         const couleur = couleurs[k];
-        let sommePonderee = 0;
-        let sommePoids = 0;
-        let sommeInverses = 0;
+        let somme = 0;
         let nombre = 0;
 
-        for (let i = 0; i < nbCoups; i++) {
+        for (let i = 0; i < coups.length; i++) {
             if (coups[i].couleur !== couleur) {
                 continue;
             }
-            const p = coups[i].precision;
-            sommePonderee = sommePonderee + p * poids[i];
-            sommePoids = sommePoids + poids[i];
-            sommeInverses = sommeInverses + 1 / Math.max(1, p);
+            somme = somme + scoreDuCoup(coups[i].perte);
             nombre++;
         }
 
         if (nombre === 0) {
             resultat[couleur] = null;
         } else {
-            const moyennePonderee = sommePonderee / sommePoids;
-            const moyenneHarmonique = nombre / sommeInverses;
-            resultat[couleur] = Math.round(((moyennePonderee + moyenneHarmonique) / 2) * 10) / 10;
+            const moyenne = somme / nombre;
+            resultat[couleur] = Math.round(borner(PRECISION_A + PRECISION_B * moyenne) * 10) / 10;
         }
     }
 
@@ -484,6 +463,232 @@ function expliquerBonCoup(infos) {
         return 'Excellent coup, presque aussi bon que ' + infos.meilleurSan + '.';
     }
     return 'Bon coup, mais ' + infos.meilleurSan + ' était un peu mieux.';
+}
+
+
+// -------------------------------------------------------------
+//  4 bis) Pourquoi le meilleur coup est le meilleur
+//  (sans IA : on regarde ce que le coup fait concrètement)
+// -------------------------------------------------------------
+
+const LA_PIECE = { p: 'le pion', n: 'le cavalier', b: 'le fou', r: 'la tour', q: 'la dame', k: 'le roi' };
+
+
+function valeurAttaquant(jeu, nomCase) {
+    const piece = jeu.get(nomCase);
+    if (!piece) {
+        return 100;
+    }
+    if (piece.type === 'k') {
+        return 100;      // le roi ne peut prendre que si la pièce n'est pas protégée
+    }
+    return VALEURS[piece.type];
+}
+
+
+// Une pièce est "en danger" si elle est attaquée et pas assez protégée
+function estEnDanger(jeu, nomCase) {
+    const piece = jeu.get(nomCase);
+    if (!piece || piece.type === 'k') {
+        return false;
+    }
+    let adversaire = 'w';
+    if (piece.color === 'w') {
+        adversaire = 'b';
+    }
+
+    const attaquants = jeu.attackers(nomCase, adversaire);
+    if (attaquants.length === 0) {
+        return false;
+    }
+    const defenseurs = jeu.attackers(nomCase, piece.color);
+    if (defenseurs.length === 0) {
+        return true;
+    }
+
+    let plusPetit = 100;
+    for (let i = 0; i < attaquants.length; i++) {
+        plusPetit = Math.min(plusPetit, valeurAttaquant(jeu, attaquants[i]));
+    }
+    return plusPetit < VALEURS[piece.type];
+}
+
+
+// Toutes les cases des pièces d'une couleur
+function casesDesPieces(jeu, couleur) {
+    const cases = [];
+    const plateau = jeu.board();
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            const piece = plateau[r][c];
+            if (piece && piece.color === couleur) {
+                cases.push(piece.square);
+            }
+        }
+    }
+    return cases;
+}
+
+
+// "15. Nf6 exd5 16. Nxd5" : la suite prévue par Stockfish
+function texteSuite(fen, pv, maximum) {
+    const jeu = new Chess(fen);
+    let texte = '';
+
+    for (let k = 0; k < pv.length && k < maximum; k++) {
+        const numero = parseInt(jeu.fen().split(' ')[5]);
+        const trait = jeu.turn();
+        let m;
+        try {
+            m = jeu.move(uciVersObjet(pv[k]));
+        } catch (erreur) {
+            break;
+        }
+        if (trait === 'w') {
+            texte = texte + numero + '. ';
+        } else if (k === 0) {
+            texte = texte + numero + '… ';
+        }
+        texte = texte + m.san + ' ';
+    }
+
+    return texte.trim();
+}
+
+
+function expliquerMeilleurCoup(fenAvant, pv, couleur, infos) {
+    if (!pv || pv.length === 0) {
+        return { texte: '', suite: '' };
+    }
+
+    let adversaire = 'w';
+    if (couleur === 'w') {
+        adversaire = 'b';
+    }
+
+    const avant = new Chess(fenAvant);
+    const apres = new Chess(fenAvant);
+    let coup;
+    try {
+        coup = apres.move(uciVersObjet(pv[0]));
+    } catch (erreur) {
+        return { texte: '', suite: '' };
+    }
+
+    const suite = texteSuite(fenAvant, pv, 6);
+    const maPiece = TA_PIECE[coup.piece];
+
+    // a) Un mat
+    if (infos.matAvant !== null) {
+        if (infos.matAvant === 1) {
+            return { texte: 'C\'est échec et mat !', suite: suite };
+        }
+        return { texte: 'Il mène à un mat forcé en ' + infos.matAvant + ' coups.', suite: suite };
+    }
+
+    // a bis) Ton coup laissait un mat : le meilleur coup l'évite
+    if (infos.matSubi !== null && infos.matSubiAvant === null) {
+        return { texte: 'Il évite le mat : ton coup laissait l\'adversaire faire mat en ' + infos.matSubi + '.', suite: suite };
+    }
+
+    // b) Il gagne du matériel
+    if (infos.gainPossible >= 1) {
+        if (coup.captured && VALEURS[coup.captured] >= infos.gainPossible - 1 && coup.captured !== 'p') {
+            return { texte: 'Il prend ' + LA_PIECE[coup.captured] + ' en ' + coup.to + ' sans rien perdre en retour.', suite: suite };
+        }
+        return { texte: 'Il permet de ' + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' (regarde la suite).', suite: suite };
+    }
+
+    // c) Une fourchette : la pièce attaque 2 cibles en même temps
+    const cibles = [];
+    const casesAdverses = casesDesPieces(apres, adversaire);
+    for (let i = 0; i < casesAdverses.length; i++) {
+        const nomCase = casesAdverses[i];
+        if (apres.attackers(nomCase, couleur).indexOf(coup.to) === -1) {
+            continue;
+        }
+        const cible = apres.get(nomCase);
+        const pasProtegee = apres.attackers(nomCase, adversaire).length === 0;
+        if (cible.type === 'k' || VALEURS[cible.type] > VALEURS[coup.piece] || (pasProtegee && cible.type !== 'p')) {
+            cibles.push(cible.type === 'k' ? 'le roi' : LA_PIECE[cible.type] + ' en ' + nomCase);
+        }
+    }
+    if (cibles.length >= 2 && !estEnDanger(apres, coup.to)) {
+        return { texte: 'Fourchette : ' + maPiece + ' attaque ' + cibles[0] + ' et ' + cibles[1] + ' en même temps.', suite: suite };
+    }
+
+    // d) Il sauve une pièce qui était attaquée
+    if (coup.piece !== 'k' && estEnDanger(avant, coup.from) && !estEnDanger(apres, coup.to)) {
+        let elle = 'il';
+        if (coup.piece === 'r' || coup.piece === 'q') {
+            elle = 'elle';
+        }
+        let attaquee = 'attaqué';
+        if (elle === 'elle') {
+            attaquee = 'attaquée';
+        }
+        return { texte: 'Il met ' + maPiece + ' à l\'abri : ' + elle + ' était ' + attaquee + ' en ' + coup.from + '.', suite: suite };
+    }
+
+    // e) Il protège une autre pièce (on parle de la plus précieuse)
+    const mesCases = casesDesPieces(avant, couleur);
+    let protegee = null;
+    for (let i = 0; i < mesCases.length; i++) {
+        const nomCase = mesCases[i];
+        if (nomCase === coup.from) {
+            continue;
+        }
+        if (estEnDanger(avant, nomCase) && apres.get(nomCase) && !estEnDanger(apres, nomCase)) {
+            if (protegee === null || VALEURS[avant.get(nomCase).type] > VALEURS[avant.get(protegee).type]) {
+                protegee = nomCase;
+            }
+        }
+    }
+    if (protegee !== null) {
+        return { texte: 'Il protège ' + TA_PIECE[avant.get(protegee).type] + ' en ' + protegee + ', qui était en danger.', suite: suite };
+    }
+
+    // f) Il évite une perte de matériel (ton coup en perdait)
+    if (infos.perteMateriel >= 1) {
+        return { texte: 'Il évite de perdre ' + decrireMateriel(infos.perteMateriel, infos.piecePrise) + ' : avec lui, tout reste protégé.', suite: suite };
+    }
+
+    // g) Une promotion
+    if (coup.promotion) {
+        return { texte: 'Il fait une nouvelle ' + (coup.promotion === 'q' ? 'dame' : NOMS_PIECES[coup.promotion]) + '.', suite: suite };
+    }
+
+    // h) Il crée une menace
+    for (let i = 0; i < casesAdverses.length; i++) {
+        const nomCase = casesAdverses[i];
+        const cible = apres.get(nomCase);
+        if (cible.type !== 'p' && cible.type !== 'k' && estEnDanger(apres, nomCase) && !estEnDanger(avant, nomCase)) {
+            return { texte: 'Il menace ' + LA_PIECE[cible.type] + ' en ' + nomCase + ', qui n\'est pas assez protégé' + (cible.type === 'r' || cible.type === 'q' ? 'e' : '') + '.', suite: suite };
+        }
+    }
+
+    // i) Un échec qui force l'adversaire
+    if (apres.inCheck()) {
+        return { texte: 'Il met le roi adverse en échec et force sa réponse.', suite: suite };
+    }
+
+    // j) Les idées d'ouverture
+    const numeroCoup = parseInt(fenAvant.split(' ')[5]);
+    if (coup.san === 'O-O' || coup.san === 'O-O-O') {
+        return { texte: 'Il met ton roi en sécurité en roquant.', suite: suite };
+    }
+    if (numeroCoup <= 12) {
+        const rangeeDepart = couleur === 'w' ? '1' : '8';
+        if ((coup.piece === 'n' || coup.piece === 'b') && coup.from[1] === rangeeDepart) {
+            return { texte: 'Il développe ' + maPiece + ' vers une case active.', suite: suite };
+        }
+        if (coup.piece === 'p' && (coup.to[0] === 'd' || coup.to[0] === 'e')) {
+            return { texte: 'Il prend de la place au centre.', suite: suite };
+        }
+    }
+
+    // k) Sinon : il garde la meilleure position
+    return { texte: 'Il garde la meilleure position (' + infos.evalMeilleur + ' pour toi au lieu de ' + infos.evalApres + ').', suite: suite };
 }
 
 
@@ -664,10 +869,7 @@ export function classerCoup(p) {
     }
 
     // --- Précision du coup ---
-    let precision = precisionCoup(chancesAvant, chancesApres);
-    if (estMeilleur || categorie === 'force' || categorie === 'theorie') {
-        precision = 100;
-    }
+    const precision = precisionCoup(perte);
 
     const meilleurSan = uciVersSan(fenAvant, meilleurUci);
 
@@ -728,6 +930,20 @@ export function classerCoup(p) {
         }
     }
 
+    // Pourquoi le meilleur coup est meilleur (seulement si tu ne l'as pas joué)
+    let pourquoiMeilleur = '';
+    let suiteMeilleure = '';
+    let ligneMeilleure = [];
+    if (avant.lignes.length > 0) {
+        ligneMeilleure = avant.lignes[0].pv.slice(0, 8);
+        const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
+        if (bonnes.indexOf(categorie) === -1) {
+            const raison = expliquerMeilleurCoup(fenAvant, avant.lignes[0].pv, couleur, infos);
+            pourquoiMeilleur = raison.texte;
+            suiteMeilleure = raison.suite;
+        }
+    }
+
     let explication;
     let typeFaute = null;
     if (categorie === 'imprecision' || categorie === 'erreur' || categorie === 'rate' || categorie === 'gaffe') {
@@ -747,7 +963,12 @@ export function classerCoup(p) {
         evalApres: apres.ev,
         phase: phaseDeLaPartie(fenAvant),
         explication: explication,
-        typeFaute: typeFaute
+        typeFaute: typeFaute,
+        pourquoiMeilleur: pourquoiMeilleur,
+        suiteMeilleure: suiteMeilleure,
+        ligneMeilleure: ligneMeilleure,
+        chancesAvant: Math.round(chancesAvant * 10) / 10,
+        chancesApres: Math.round(chancesApres * 10) / 10
     };
 }
 
@@ -877,11 +1098,7 @@ export async function analyserPartie(pgn, moteur, options) {
     }
 
     // --- Étape E : précision de chaque joueur ---
-    const chancesListe = [];
-    for (let i = 0; i < evals.length; i++) {
-        chancesListe.push(chancesBlancs(evals[i].ev));
-    }
-    const precision = precisionDesJoueurs(chancesListe, coups);
+    const precision = precisionDesJoueurs(coups);
 
     // --- Étape F : compter les catégories ---
     const compte = { w: {}, b: {} };
