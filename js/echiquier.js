@@ -173,7 +173,13 @@ export function dessinerEchiquier(conteneur, options) {
         html = html + '<div class="case-choisie" style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%"></div>';
     }
 
-    // 4) Les pièces
+    // 4) Les pièces (d'abord la pièce mangée, qui disparaît en douceur)
+    if (options.animer && options.animer.prise && options.animer.a) {
+        const p = positionCase(options.animer.a, orientation);
+        html = html + '<img class="piece piece-mangee" alt="" draggable="false" src="' + imagePiece(options.animer.prise) + '" '
+            + 'style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%">';
+    }
+
     const pieces = piecesDuFen(options.fen);
     for (let i = 0; i < pieces.length; i++) {
         const p = positionCase(pieces[i].nomCase, orientation);
@@ -223,6 +229,17 @@ export function dessinerEchiquier(conteneur, options) {
             + '%;--dx:' + decalageX + '%;--dy:' + decalageY + '%">' + iconeCategorie(options.categorie, 40) + '</span>';
     }
 
+    // 7 bis) Un petit éclat de lumière pour un coup brillant ou excellent
+    if (options.animer && options.animer.eclat && options.a) {
+        const p = positionCase(options.a, orientation);
+        const couleur = CATEGORIES[options.animer.eclat].couleur;
+        let rayons = '';
+        for (let i = 0; i < 8; i++) {
+            rayons = rayons + '<i style="--angle:' + (i * 45) + 'deg"></i>';
+        }
+        html = html + '<div class="eclat" style="left:' + (p.x * 12.5) + '%;top:' + (p.y * 12.5) + '%;--c:' + couleur + '">' + rayons + '</div>';
+    }
+
     conteneur.innerHTML = html;
 
     // 8) Animation : la pièce part de sa case de départ et glisse
@@ -237,7 +254,7 @@ export function dessinerEchiquier(conteneur, options) {
             piece.style.transition = 'none';
             piece.style.transform = 'translate(' + dx + '%, ' + dy + '%)';
             piece.getBoundingClientRect();     // force le navigateur à placer la pièce au départ
-            piece.style.transition = 'transform 0.18s ease-out';
+            piece.style.transition = 'transform 0.2s cubic-bezier(0.25, 0.8, 0.3, 1)';
             piece.style.transform = 'translate(0, 0)';
         }
     }

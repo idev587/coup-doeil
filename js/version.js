@@ -5,7 +5,7 @@
 //  (sinon un onglet resté ouvert garderait l'ancien code).
 // =============================================================
 
-export const VERSION = '5';
+export const VERSION = '6';
 
 // Les fichiers à rafraîchir quand une nouvelle version sort
 export const FICHIERS = [
@@ -22,12 +22,15 @@ export const FICHIERS = [
     'js/explorateur.js',
     'js/file-analyse.js',
     'js/graphiques.js',
+    'js/hibou.js',
     'js/icones.js',
     'js/livre.js',
     'js/moteur.js',
     'js/ouvertures-fr.js',
     'js/pgn.js',
+    'js/sons.js',
     'js/stockage.js',
+    'js/version.js',
     'js/vues/accueil.js',
     'js/vues/erreurs.js',
     'js/vues/ouvertures.js',

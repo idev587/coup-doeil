@@ -16,7 +16,7 @@ import { lirePgn, lireCadence } from './pgn.js';
 import { chercherPosition } from './livre.js';
 
 
-export const VERSION_ANALYSE = 2;
+export const VERSION_ANALYSE = 3;
 
 const VALEURS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NOMS_PIECES = { p: 'pion', n: 'cavalier', b: 'fou', r: 'tour', q: 'dame', k: 'roi' };
@@ -460,7 +460,7 @@ function expliquerBonCoup(infos) {
         return 'Le meilleur coup de la position.';
     }
     if (categorie === 'excellent') {
-        return 'Excellent coup, presque aussi bon que ' + infos.meilleurSan + '.';
+        return 'Très bon coup, presque aussi bon que ' + infos.meilleurSan + '.';
     }
     return 'Bon coup, mais ' + infos.meilleurSan + ' était un peu mieux.';
 }
@@ -692,6 +692,70 @@ function expliquerMeilleurCoup(fenAvant, pv, couleur, infos) {
 }
 
 
+// L'adversaire (qui a le trait dans "jeu") peut-il prendre la pièce
+// sur cette case et y gagner ? (coup légal, pièce pas protégée,
+// ou prise par une pièce qui vaut moins)
+function peutEtrePriseAvecGain(jeu, nomCase) {
+    const cible = jeu.get(nomCase);
+    if (!cible || cible.type === 'k') {
+        return false;
+    }
+
+    const protegee = jeu.attackers(nomCase, cible.color).length > 0;
+    const coups = jeu.moves({ verbose: true });
+
+    for (let i = 0; i < coups.length; i++) {
+        const m = coups[i];
+        if (m.to !== nomCase) {
+            continue;
+        }
+        if (!protegee) {
+            return true;
+        }
+        if (m.piece !== 'k' && VALEURS[m.piece] < VALEURS[cible.type]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// Le coup laisse-t-il une pièce (cavalier ou plus) en prise ?
+function laissePieceEnPrise(fenAvant, fenApres, coup) {
+    const avant = new Chess(fenAvant);
+    const apres = new Chess(fenApres);
+
+    // a) La pièce qu'on vient de jouer (sauf si elle vient de prendre aussi gros)
+    if (coup.piece !== 'p' && coup.piece !== 'k') {
+        let valeurPrise = 0;
+        if (coup.prise) {
+            valeurPrise = VALEURS[coup.prise];
+        }
+        if (VALEURS[coup.piece] - valeurPrise >= 2 && peutEtrePriseAvecGain(apres, coup.a)) {
+            return true;
+        }
+    }
+
+    // b) Une autre de nos pièces qui n'était pas en danger avant
+    const cases = casesDesPieces(apres, coup.couleur);
+    for (let i = 0; i < cases.length; i++) {
+        const nomCase = cases[i];
+        if (nomCase === coup.a) {
+            continue;
+        }
+        const piece = apres.get(nomCase);
+        if (VALEURS[piece.type] < 3) {
+            continue;
+        }
+        if (peutEtrePriseAvecGain(apres, nomCase) && !estEnDanger(avant, nomCase)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
 // -------------------------------------------------------------
 //  5) Évaluer UNE position avec Stockfish
 //     Renvoie { ev, lignes } (point de vue des Blancs)
@@ -852,8 +916,10 @@ export function classerCoup(p) {
             estReprise = true;
         }
         const enEchec = new Chess(fenAvant).inCheck();
-        const critique = (chancesAvant >= 30 && chancesAvant <= 90);
-        if (ecart >= 20 && critique && !estReprise && !(enEchec && coup.nbLegaux <= 3)) {
+        const critique = (chancesAvant >= 15 && chancesAvant <= 97);
+        // Prendre une pièce laissée gratuitement, c'est facile : pas "Excellent"
+        const priseFacile = coup.prise !== null && peutEtrePriseAvecGain(new Chess(fenAvant), coup.a);
+        if (ecart >= 18 && critique && !estReprise && !priseFacile && !(enEchec && coup.nbLegaux <= 3)) {
             categorie = 'genial';
             secondSan = uciVersSan(fenAvant, avant.lignes[1].pv[0]);
             evalSecond = texteEvalPour(avant.lignes[1].ev, couleur);
@@ -861,8 +927,13 @@ export function classerCoup(p) {
     }
 
     // --- Brillant : un bon sacrifice ---
+    // 2 façons de voir un sacrifice :
+    //   a) dans la suite prévue par Stockfish, tu perds du matériel
+    //   b) tu laisses une pièce "en prise" : l'adversaire PEUT la prendre
+    //      (même si la prendre est une mauvaise idée pour lui, ex. un mat après)
+    const sacrifice = (perteMateriel >= 2 || laissePieceEnPrise(fenAvant, fenApres, coup));
     const bonCoup = (categorie === 'meilleur' || categorie === 'genial' || categorie === 'excellent');
-    if (bonCoup && perteMateriel >= 2 && chancesApres >= 50) {
+    if (bonCoup && sacrifice && chancesApres >= 50) {
         if (chancesAvant < 95 || matApres !== null) {
             categorie = 'brillant';
         }

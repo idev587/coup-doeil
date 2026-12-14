@@ -2560,3 +2560,503 @@ h1, h2, h3 {
         padding-bottom: 30px;
     }
 }
+
+
+/* =============================================================
+   Bilan façon « app » : le panneau, le hibou coach, les animations
+   ============================================================= */
+
+.page-partie {
+    --taille-plateau: max(380px, min(700px, calc(100vh - 250px), calc(100vw - 600px)));
+}
+
+/* --- Le panneau de droite --- */
+.panneau-bilan {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--bord);
+    border-radius: 20px;
+    box-shadow: var(--ombre);
+    overflow: hidden;
+}
+
+.panneau-entete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 10px;
+}
+
+.panneau-titre {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+}
+
+.bouton-son {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: var(--texte-2);
+}
+
+.bouton-son:hover {
+    color: var(--texte);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.panneau-bilan .onglets-partie {
+    margin: 0 12px;
+}
+
+.panneau-corps {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 12px;
+}
+
+.panneau-pied {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-top: 1px solid var(--bord);
+    background: rgba(8, 10, 16, 0.55);
+}
+
+.panneau-pied .controles-panneau {
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+.bouton-suivant {
+    width: 100%;
+    padding: 14px;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 800;
+    background: var(--surface-2);
+    border: 1px solid var(--bord-fort);
+    transition: transform 0.12s, filter 0.15s, background 0.15s;
+}
+
+.bouton-suivant:hover {
+    filter: brightness(1.15);
+}
+
+.bouton-suivant:active {
+    transform: scale(0.98);
+}
+
+.bouton-suivant-fort {
+    background: var(--degrade);
+    color: #070a12;
+    border-color: transparent;
+    box-shadow: 0 12px 30px -10px rgba(139, 123, 255, 0.9);
+    animation: respiration 2.4s ease-in-out infinite;
+}
+
+@keyframes respiration {
+    0%, 100% { box-shadow: 0 12px 30px -10px rgba(139, 123, 255, 0.7); }
+    50% { box-shadow: 0 12px 36px -6px rgba(34, 211, 238, 0.8); }
+}
+
+/* --- Le hibou et sa bulle --- */
+.coach {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.coach-hibou {
+    width: 62px;
+    height: 62px;
+    flex-shrink: 0;
+    margin-top: 4px;
+    animation: hibouFlotte 3.2s ease-in-out infinite;
+}
+
+.hibou-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.hibou-yeux {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: clignement 5s infinite;
+}
+
+.hibou-etoiles {
+    animation: scintille 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes hibouFlotte {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
+
+@keyframes clignement {
+    0%, 94%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.08); }
+}
+
+@keyframes scintille {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+}
+
+.bulle {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    padding: 13px 14px 12px;
+    border-radius: 16px;
+    background: #f5f6fb;
+    color: #1b1f2e;
+    box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+    animation: bulleEntree 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.bulle::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 22px;
+    border-right: 9px solid #f5f6fb;
+    border-top: 8px solid transparent;
+    border-bottom: 8px solid transparent;
+}
+
+@keyframes bulleEntree {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}
+
+.bulle-tete {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.bulle-tete .icone-categorie {
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+
+.bulle-titre {
+    flex: 1;
+    min-width: 0;
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--c, #4b3fd1);
+    line-height: 1.3;
+}
+
+.bulle-titre b {
+    color: #11131c;
+    font-weight: 800;
+}
+
+.bulle .puce-eval {
+    background: #1b1f2e;
+    color: #fff;
+    border: none;
+}
+
+.bulle-texte {
+    margin: 8px 0 0;
+    font-size: 14.5px;
+    color: #3a3f52;
+}
+
+.bulle-texte:first-child {
+    margin-top: 0;
+}
+
+.bulle-petit {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: #5a6075;
+}
+
+.bulle-qui {
+    margin: 10px 0 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #8a90a6;
+}
+
+.bulle .discret {
+    color: #8a90a6;
+}
+
+.bulle .rond-chargement {
+    border-color: rgba(0, 0, 0, 0.12);
+    border-top-color: #22a6c4;
+    border-right-color: #6b5bff;
+}
+
+.bulle .coach-meilleur {
+    background: #e8f7f0;
+    border-color: #bfe8d5;
+    color: #1d6b4c;
+}
+
+.bulle .coach-meilleur b {
+    color: #0d3d2a;
+}
+
+.bulle .coach-pourquoi {
+    color: #24443a;
+}
+
+.bulle .coach-suite {
+    color: #4c7d68;
+}
+
+/* --- Les boutons d'action sous la bulle --- */
+.actions-coach {
+    display: flex;
+    gap: 8px;
+    padding-left: 72px;
+    flex-wrap: wrap;
+}
+
+.bouton-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    background: var(--surface-2);
+    border: 1px solid var(--bord-fort);
+    transition: transform 0.12s, filter 0.15s;
+}
+
+.bouton-action:hover {
+    filter: brightness(1.2);
+}
+
+.bouton-action:active {
+    transform: scale(0.97);
+}
+
+.bouton-action-fort {
+    background: var(--degrade);
+    color: #070a12;
+    border-color: transparent;
+}
+
+/* --- Les blocs du panneau --- */
+.bloc-liste,
+.bloc-temps,
+.bloc-resume {
+    padding: 14px;
+}
+
+.liste-compacte {
+    max-height: 230px;
+}
+
+.panneau-bilan .bandeau-variante {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.panneau-bilan .etiquettes-variante {
+    margin-top: 0;
+}
+
+/* --- Animations sur l'échiquier --- */
+.piece-mangee {
+    animation: disparait 0.24s ease-out forwards;
+    z-index: 0;
+}
+
+@keyframes disparait {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(0.7); }
+}
+
+.eclat {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.eclat::before {
+    content: '';
+    position: absolute;
+    inset: -30%;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, transparent) 0%, transparent 65%);
+    animation: halo 0.9s ease-out forwards;
+}
+
+.eclat i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 22%;
+    margin-left: -2.5px;
+    border-radius: 3px;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+    transform: rotate(var(--angle)) translateY(-40%);
+    transform-origin: 50% 0;
+    opacity: 0;
+    animation: rayon 0.7s 0.15s ease-out forwards;
+}
+
+@keyframes halo {
+    0% { opacity: 0; transform: scale(0.4); }
+    30% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.4); }
+}
+
+@keyframes rayon {
+    0% { opacity: 1; transform: rotate(var(--angle)) translateY(-10%) scaleY(0.4); }
+    100% { opacity: 0; transform: rotate(var(--angle)) translateY(-170%) scaleY(1); }
+}
+
+/* --- Ordinateur : tout tient dans l'écran, le pied ne bouge jamais --- */
+@media (min-width: 1021px) {
+    .page-partie {
+        max-width: 1500px;
+    }
+
+    .page-partie .grille-partie {
+        grid-template-columns: auto 440px;
+        justify-content: center;
+        gap: 22px;
+    }
+
+    .page-partie .colonne-plateau {
+        width: calc(var(--taille-plateau) + 34px);
+        max-width: none;
+    }
+
+    .page-partie .plateau-cadre {
+        flex: none;
+        width: var(--taille-plateau);
+    }
+
+    .panneau-bilan {
+        height: calc(var(--taille-plateau) + 96px);
+        min-height: 540px;
+        position: sticky;
+        top: 82px;
+    }
+
+    .panneau-bilan .panneau-corps {
+        flex: 1;
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+}
+
+/* --- Téléphone / tablette : le gros bouton juste sous les onglets --- */
+@media (max-width: 1020px) {
+    .panneau-bilan .panneau-pied {
+        order: -1;
+        border-top: none;
+        border-bottom: 1px solid var(--bord);
+        background: none;
+    }
+
+    .panneau-bilan .controles-panneau {
+        display: none;
+    }
+
+    .panneau-bilan .panneau-entete {
+        order: -3;
+    }
+
+    .panneau-bilan .onglets-partie {
+        order: -2;
+    }
+
+    .panneau-bilan .onglets-partie {
+        margin-bottom: 0;
+    }
+}
+
+@media (max-width: 720px) {
+    .coach-hibou {
+        width: 48px;
+        height: 48px;
+    }
+
+    .actions-coach {
+        padding-left: 56px;
+    }
+
+    .bulle-titre {
+        font-size: 15.5px;
+    }
+}
+
+
+/* --- Téléphone : la petite bulle au-dessus de l'échiquier --- */
+.coach-mini {
+    display: none;
+}
+
+@media (max-width: 1020px) {
+    .coach-mini {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        margin-bottom: 6px;
+        padding: 6px 12px 6px 6px;
+        border-radius: 14px;
+        background: #f5f6fb;
+        color: #1b1f2e;
+        font-size: 14px;
+        font-weight: 600;
+        text-align: left;
+        animation: bulleEntree 0.25s ease-out;
+    }
+
+    .coach-mini b {
+        color: #11131c;
+    }
+
+    .coach-mini .icone-categorie {
+        flex-shrink: 0;
+    }
+
+    .coach-mini-hibou {
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+    }
+
+    .coach-mini-fleche {
+        margin-left: auto;
+        color: #8a90a6;
+        font-size: 12px;
+    }
+}

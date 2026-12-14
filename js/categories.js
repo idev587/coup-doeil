@@ -6,11 +6,11 @@
 
 export const CATEGORIES = {
     brillant:    { nom: 'Brillant',       couleur: '#17b3a6', symbole: '!!', phrase: 'est brillant' },
-    genial:      { nom: 'Génial',         couleur: '#4f86d9', symbole: '!',  phrase: 'est génial' },
+    genial:      { nom: 'Excellent',      couleur: '#4f86d9', symbole: '!',  phrase: 'est excellent' },
     meilleur:    { nom: 'Meilleur',       couleur: '#5eae3a', symbole: '★',  phrase: 'est le meilleur coup' },
-    excellent:   { nom: 'Excellent',      couleur: '#86bb45', symbole: '✦',  phrase: 'est excellent' },
+    excellent:   { nom: 'Très bien',      couleur: '#86bb45', symbole: '✦',  phrase: 'est très bien' },
     bon:         { nom: 'Bon',            couleur: '#8fa77f', symbole: '✓',  phrase: 'est un bon coup' },
-    theorie:     { nom: 'Théorie',        couleur: '#a9825a', symbole: '≡',  phrase: 'est un coup de théorie' },
+    theorie:     { nom: 'Théorique',      couleur: '#a9825a', symbole: '≡',  phrase: 'est un coup théorique' },
     force:       { nom: 'Forcé',          couleur: '#7d8699', symbole: '→',  phrase: 'est forcé' },
     imprecision: { nom: 'Imprécision',    couleur: '#e9b52f', symbole: '?!', phrase: 'est une imprécision' },
     erreur:      { nom: 'Erreur',         couleur: '#ee8a32', symbole: '?',  phrase: 'est une erreur' },

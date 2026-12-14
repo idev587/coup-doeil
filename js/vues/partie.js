@@ -15,6 +15,8 @@ import { estAnalysee, ajouterALaFile } from '../file-analyse.js';
 import { lirePgn, lireCadence } from '../pgn.js';
 import { dessinerEchiquier, caseSousLePoint, imagePiece } from '../echiquier.js';
 import { analyserCoupEssaye } from '../explorateur.js';
+import { hibou, humeurDuCoup } from '../hibou.js';
+import { jouerSon, sonDuCoup, sonActif, basculerSon } from '../sons.js';
 import { CATEGORIES, ORDRE_CATEGORIES, FAUTES, pastille, iconeCategorie } from '../categories.js';
 import { chancesBlancs, texteEval } from '../analyse.js';
 import { grapheEval, grapheTemps, formaterDuree, formaterHorloge } from '../graphiques.js';
@@ -26,7 +28,7 @@ import { couleurPrecision, formaterDate } from './accueil.js';
 let conteneur = null;
 let idPartie = null;
 let ply = 0;                 // 0 = position de départ, 1 = après le 1er coup...
-let onglet = 'resume';
+let onglet = 'bilan';
 let orientation = 'w';
 let donnees = null;          // { positions, coups, evals?, analyse? }
 let ecouteClavier = null;
@@ -48,7 +50,7 @@ export function afficher(nouveauConteneur, id, plyDemande) {
     if (id !== idPartie) {
         idPartie = id;
         ply = 0;
-        onglet = 'resume';
+        onglet = 'bilan';
         donnees = null;
         variante = null;
         selection = null;
@@ -129,8 +131,7 @@ export function mettreAJour(type) {
     }
 
     if (type === 'file' && donnees && !donnees.analyse) {
-        dessinerPanneau();
-        dessinerPosition();
+        dessinerCorps();
     }
 
     // Nouvelles pièces ou nouvel échiquier choisis dans les réglages
@@ -183,11 +184,10 @@ function allerA(nouveauPly) {
         return;
     }
 
-    // Un seul coup en avant : on fait glisser la pièce
+    // Un seul coup en avant : on fait glisser la pièce (avec le son)
     let animer = null;
     if (variante === null && nouveauPly === ply + 1) {
-        const coup = donnees.coups[ply];
-        animer = { de: coup.de, a: coup.a };
+        animer = animationDuCoup(donnees.coups[ply]);
     }
 
     variante = null;
@@ -203,7 +203,7 @@ function avancer() {
             const coup = variante.coups[variante.index];
             variante.index++;
             selection = null;
-            dessinerPosition({ de: coup.de, a: coup.a });
+            dessinerPosition(animationDuCoup(coup));
         }
         return;
     }
@@ -468,11 +468,20 @@ function jouerCoup(de, a, promotion, parGlisse) {
 
     const fenApres = jeu.fen();
     selection = null;
+    jouerSon(sonDuCoup(m.san));
 
     // Glissée à la main : pas besoin d'animer. Cliquée : on anime.
     let animer = { de: de, a: a };
     if (parGlisse) {
         animer = null;
+    }
+
+    // « Réessayer » : rejouer le même coup que dans la partie ne compte pas
+    if (variante && variante.reessai && variante.index === 0 && donnees.positions[variante.base + 1] === fenApres) {
+        variante.reessai.message = 'C\'est le coup que tu avais joué (<b>' + echapper(m.san) + '</b>) ! Essaie autre chose.';
+        jouerSon('erreur');
+        dessinerPosition();
+        return;
     }
 
     // Si c'est le coup de la partie, on avance simplement dans la partie
@@ -524,8 +533,24 @@ function jouerCoup(de, a, promotion, parGlisse) {
             return variante === varianteDuCoup && variante.coups.indexOf(coup) !== -1;
         },
         function () {
-            if (variante === varianteDuCoup) {
-                dessinerPosition();
+            if (variante !== varianteDuCoup) {
+                return;
+            }
+            // Petit son de réussite (ou pas) quand on réessaie
+            if (variante.reessai && variante.coups[0] === coup) {
+                if (BONNES.indexOf(coup.categorie) !== -1) {
+                    jouerSon('succes');
+                } else {
+                    jouerSon('erreur');
+                }
+            } else if (coup.categorie === 'brillant') {
+                jouerSon('brillant');
+            }
+            if (coupAffiche() === coup) {
+                dessinerCorps();
+                dessinerCoachMini();
+                redessinerPlateau();
+                mettreAJourBarreEval();
             }
         });
 }
@@ -591,6 +616,7 @@ function dessiner() {
 
         + '<div class="grille-partie">'
         + '<div class="colonne-plateau">'
+        + '<button class="coach-mini" id="coach-mini"></button>'
         + '<div class="joueur" id="joueur-haut"></div>'
         + '<div class="zone-plateau">'
         + '<div class="barre-eval" id="barre-eval"><div class="barre-eval-blanc"></div><span class="barre-eval-texte"></span></div>'
@@ -600,7 +626,7 @@ function dessiner() {
         + barreDeControles('controles controles-plateau')
         + '</div>'
 
-        + '<div class="colonne-panneau" id="panneau"></div>'
+        + '<div class="colonne-panneau panneau-bilan" id="panneau"></div>'
         + '</div>'
         + '</div>';
 
@@ -725,20 +751,12 @@ function redessinerPlateau(enTrainDeGlisser) {
 }
 
 
-// Met à jour tout ce qui dépend du coup affiché
-function dessinerPosition(animer) {
-    const partie = trouverPartie(idPartie);
-    if (!partie || !donnees || !conteneur.querySelector('#plateau')) {
+// La barre d'évaluation à gauche de l'échiquier
+function mettreAJourBarreEval() {
+    const barre = conteneur.querySelector('#barre-eval');
+    if (!barre) {
         return;
     }
-
-    // L'échiquier
-    const options = optionsPlateau();
-    options.animer = animer || null;
-    dessinerEchiquier(conteneur.querySelector('#plateau'), options);
-
-    // La barre d'évaluation
-    const barre = conteneur.querySelector('#barre-eval');
     const ev = evalAffichee();
     if (ev) {
         const blancs = chancesBlancs(ev);
@@ -751,6 +769,22 @@ function dessinerPosition(animer) {
     } else {
         barre.classList.add('sans-eval');
     }
+}
+
+
+// Met à jour tout ce qui dépend du coup affiché
+function dessinerPosition(animer) {
+    const partie = trouverPartie(idPartie);
+    if (!partie || !donnees || !conteneur.querySelector('#plateau')) {
+        return;
+    }
+
+    // L'échiquier
+    const options = optionsPlateau();
+    options.animer = animer || null;
+    dessinerEchiquier(conteneur.querySelector('#plateau'), options);
+
+    mettreAJourBarreEval();
 
     // Les joueurs et leurs horloges
     const joueurs = moiEtAdversaire(partie);
@@ -769,33 +803,66 @@ function dessinerPosition(animer) {
         conteneur.querySelector('#joueur-haut').innerHTML = ligneMoi;
     }
 
-    // La carte "coach" et le curseur du graphique
-    const coach = conteneur.querySelector('#coach');
-    if (coach) {
-        coach.innerHTML = contenuCoach(partie);
-        brancherCoach();
+    // Le panneau de droite (le hibou, le graphique, la liste...)
+    dessinerCorps();
+    dessinerCoachMini();
+}
+
+
+// Téléphone : une petite bulle au-dessus de l'échiquier (le détail est plus bas)
+function dessinerCoachMini() {
+    const mini = conteneur.querySelector('#coach-mini');
+    if (!mini) {
+        return;
     }
-    const graphe = conteneur.querySelector('#graphe');
-    if (graphe && donnees.evals) {
-        graphe.innerHTML = grapheEval(donnees.evals, donnees.coups, ply);
+    const coup = coupAffiche();
+    let contenu = '';
+
+    if (variante && variante.reessai && variante.index === 0) {
+        contenu = '<span>À toi : trouve un meilleur coup</span>';
+    } else if (coup && coup.enCours) {
+        contenu = '<span class="rond-chargement mini"></span><span><b>' + echapper(coup.san) + '</b> · je regarde…</span>';
+    } else if (coup && coup.categorie && CATEGORIES[coup.categorie]) {
+        const info = CATEGORIES[coup.categorie];
+        contenu = iconeCategorie(coup.categorie, 22) + '<span style="color:' + info.couleur + '"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>';
+    } else if (enModeResume() && donnees.analyse) {
+        contenu = '<span>Ton bilan est prêt : appuie sur <b>Commencer le bilan</b></span>';
+    } else if (coup) {
+        contenu = '<span><b>' + echapper(coup.san) + '</b></span>';
+    } else {
+        contenu = '<span>Début de la partie</span>';
     }
 
-    // La liste des coups : surligner le coup affiché
-    const actifs = conteneur.querySelectorAll('.coup-liste.actif');
-    for (let i = 0; i < actifs.length; i++) {
-        actifs[i].classList.remove('actif');
-    }
-    const actif = conteneur.querySelector('.coup-liste[data-ply="' + ply + '"]');
-    if (actif) {
-        actif.classList.add('actif');
-        const liste = conteneur.querySelector('.liste-coups');
-        if (liste) {
-            const haut = actif.offsetTop - liste.offsetTop;
-            if (haut < liste.scrollTop || haut > liste.scrollTop + liste.clientHeight - 40) {
-                liste.scrollTop = haut - liste.clientHeight / 2;
-            }
+    mini.innerHTML = '<span class="coach-mini-hibou">' + hibou(coup && coup.categorie ? humeurDuCoup(coup.categorie) : 'content') + '</span>'
+        + contenu + '<span class="coach-mini-fleche">▾</span>';
+    mini.onclick = function () {
+        const panneau = conteneur.querySelector('#panneau');
+        if (panneau) {
+            panneau.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+    };
+}
+
+
+// Le son + l'animation quand un coup avance d'un cran
+function animationDuCoup(coup) {
+    jouerSon(sonDuCoup(coup.san));
+    if (coup.categorie === 'brillant' && !coup.enCours) {
+        jouerSon('brillant');
     }
+
+    const animer = { de: coup.de, a: coup.a };
+    if (coup.prise) {
+        let couleurPrise = 'w';
+        if (coup.couleur === 'w') {
+            couleurPrise = 'b';
+        }
+        animer.prise = couleurPrise + coup.prise.toUpperCase();
+    }
+    if (coup.categorie === 'brillant' || coup.categorie === 'genial') {
+        animer.eclat = coup.categorie;
+    }
+    return animer;
 }
 
 
@@ -840,38 +907,276 @@ function ligneJoueur(joueur, couleur, estMoi, partie) {
 
 
 // -------------------------------------------------------------
-//  La carte "coach" qui explique le coup
+//  Le panneau de droite
+//
+//   ┌ entête : « Bilan de la partie » + bouton du son
+//   ├ onglets : Bilan · Coups · Temps
+//   ├ corps (défile) : le hibou coach, le graphique, la liste...
+//   └ pied (ne bouge JAMAIS) : boutons ◀ ▶ + gros bouton
 // -------------------------------------------------------------
-function contenuCoach(partie) {
-    if (variante && variante.index > 0) {
-        return contenuCoachVariante(partie);
+
+const BONNES = ['meilleur', 'brillant', 'genial', 'theorie', 'force', 'excellent'];
+
+
+// Au début de la partie (et pas dans une variante) : on montre le résumé
+function enModeResume() {
+    return ply === 0 && variante === null;
+}
+
+
+function dessinerPanneau() {
+    const panneau = conteneur.querySelector('#panneau');
+    if (!panneau) {
+        return;
+    }
+
+    const onglets = [
+        { cle: 'bilan', nom: 'Bilan' },
+        { cle: 'coups', nom: 'Coups' },
+        { cle: 'temps', nom: 'Temps' }
+    ];
+    let boutonsOnglets = '';
+    for (let i = 0; i < onglets.length; i++) {
+        boutonsOnglets = boutonsOnglets + '<button class="onglet' + (onglets[i].cle === onglet ? ' actif' : '')
+            + '" data-onglet-partie="' + onglets[i].cle + '">' + onglets[i].nom + '</button>';
+    }
+
+    panneau.innerHTML = '<div class="panneau-entete">'
+        + '<div class="panneau-titre"><img src="img/logo.svg" alt="" width="22" height="22">Bilan de la partie</div>'
+        + '<button class="bouton-son" id="bouton-son" title="Activer / couper le son">' + (sonActif() ? ICONES.son : ICONES.sonCoupe) + '</button>'
+        + '</div>'
+        + '<div class="onglets-partie">' + boutonsOnglets + '</div>'
+        + '<div class="panneau-corps" id="corps"></div>'
+        + '<div class="panneau-pied">'
+        + barreDeControles('controles controles-panneau')
+        + '<button class="bouton-suivant" id="bouton-suivant"></button>'
+        + '</div>';
+
+    const boutons = panneau.querySelectorAll('[data-onglet-partie]');
+    for (let i = 0; i < boutons.length; i++) {
+        boutons[i].addEventListener('click', function () {
+            onglet = boutons[i].getAttribute('data-onglet-partie');
+            dessinerPanneau();
+        });
+    }
+
+    panneau.querySelector('#bouton-son').addEventListener('click', function () {
+        const actif = basculerSon();
+        panneau.querySelector('#bouton-son').innerHTML = actif ? ICONES.son : ICONES.sonCoupe;
+        if (actif) {
+            jouerSon('coup');
+        }
+    });
+
+    panneau.querySelector('#bouton-suivant').addEventListener('click', actionBoutonSuivant);
+    brancherControles(panneau);
+    dessinerCorps();
+}
+
+
+// Le gros bouton du bas change selon le moment
+function texteBoutonSuivant() {
+    if (variante) {
+        return '↩ Retour à la partie';
+    }
+    if (enModeResume()) {
+        if (donnees.analyse) {
+            return 'Commencer le bilan';
+        }
+        return 'Rejouer la partie';
+    }
+    if (ply >= donnees.positions.length - 1) {
+        return 'Revoir le résumé';
+    }
+    return 'Suivant';
+}
+
+
+function actionBoutonSuivant() {
+    if (variante) {
+        retourALaPartie();
+        return;
+    }
+    if (ply >= donnees.positions.length - 1) {
+        allerA(0);
+        return;
+    }
+    avancer();
+}
+
+
+function dessinerCorps() {
+    const corps = conteneur.querySelector('#corps');
+    if (!corps) {
+        return;
+    }
+    const partie = trouverPartie(idPartie);
+
+    if (onglet === 'coups') {
+        corps.innerHTML = blocGraphe() + '<div class="carte-verre bloc-liste">' + listeDesCoups(false) + '</div>';
+    } else if (onglet === 'temps') {
+        corps.innerHTML = '<div class="carte-verre bloc-temps">' + ongletTemps(partie) + '</div>';
+    } else if (enModeResume()) {
+        corps.innerHTML = contenuResume(partie);
+    } else {
+        corps.innerHTML = contenuCoup(partie);
+    }
+
+    const suivant = conteneur.querySelector('#bouton-suivant');
+    if (suivant) {
+        suivant.textContent = texteBoutonSuivant();
+        suivant.classList.toggle('bouton-suivant-fort', enModeResume() && donnees.analyse !== null);
+    }
+
+    brancherCorps(corps);
+
+    // La liste des coups : le coup affiché reste visible
+    const actif = corps.querySelector('.coup-liste.actif');
+    const liste = corps.querySelector('.liste-coups');
+    if (actif && liste) {
+        const haut = actif.offsetTop - liste.offsetTop;
+        liste.scrollTop = haut - liste.clientHeight / 2 + 16;
+    }
+}
+
+
+function brancherCorps(corps) {
+    const graphe = corps.querySelector('#graphe');
+    if (graphe) {
+        graphe.addEventListener('click', function (evenement) {
+            const svg = graphe.querySelector('svg');
+            const zone = svg.getBoundingClientRect();
+            const n = parseInt(svg.getAttribute('data-n'));
+            const fraction = (evenement.clientX - zone.left) / zone.width;
+            allerA(Math.round(fraction * n));
+        });
+    }
+
+    const cliquables = corps.querySelectorAll('[data-ply]');
+    for (let i = 0; i < cliquables.length; i++) {
+        cliquables[i].addEventListener('click', function () {
+            allerA(parseInt(cliquables[i].getAttribute('data-ply')));
+        });
+    }
+
+    const actions = corps.querySelectorAll('[data-action]');
+    for (let i = 0; i < actions.length; i++) {
+        actions[i].addEventListener('click', function () {
+            faireAction(actions[i].getAttribute('data-action'));
+        });
+    }
+
+    const etiquettes = corps.querySelectorAll('[data-index-variante]');
+    for (let i = 0; i < etiquettes.length; i++) {
+        etiquettes[i].addEventListener('click', function () {
+            variante.index = parseInt(etiquettes[i].getAttribute('data-index-variante'));
+            selection = null;
+            dessinerPosition();
+        });
+    }
+}
+
+
+// -------------------------------------------------------------
+//  Le hibou et sa bulle
+// -------------------------------------------------------------
+function bulleCoach(humeur, contenu, couleur) {
+    let style = '';
+    if (couleur) {
+        style = ' style="--c:' + couleur + '"';
+    }
+    return '<div class="coach">'
+        + '<div class="coach-hibou">' + hibou(humeur) + '</div>'
+        + '<div class="bulle"' + style + '>' + contenu + '</div>'
+        + '</div>';
+}
+
+
+function blocGraphe() {
+    if (!donnees.evals) {
+        return '';
+    }
+    return '<div class="carte-verre bloc-graphe" id="graphe" title="Clique pour aller à ce moment">'
+        + grapheEval(donnees.evals, donnees.coups, ply) + '</div>';
+}
+
+
+// La boîte verte : le meilleur coup + pourquoi + la suite prévue
+function boiteMeilleurCoup(coup) {
+    let html = '<div class="coach-meilleur">'
+        + '<div class="coach-meilleur-tete"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
+    if (coup.pourquoiMeilleur) {
+        html = html + '<p class="coach-pourquoi">' + echapper(coup.pourquoiMeilleur) + '</p>';
+    }
+    if (coup.suiteMeilleure) {
+        html = html + '<p class="coach-suite">Suite : ' + echapper(coup.suiteMeilleure) + '</p>';
+    }
+    return html + '</div>';
+}
+
+
+// Une phrase de résumé selon ta précision et tes coups marquants
+function phraseResume(partie) {
+    const analyse = donnees.analyse;
+    const p = analyse.precision[partie.couleur];
+    const compte = analyse.compte[partie.couleur];
+    let phrase;
+
+    if (compte.brillant) {
+        phrase = 'Un coup brillant dans cette partie ! Bravo, c\'est rare.';
+    } else if (p >= 90) {
+        phrase = 'Superbe partie, très précise !';
+    } else if (p >= 80) {
+        phrase = 'Belle partie ! Juste quelques petits moments à revoir.';
+    } else if (p >= 65) {
+        phrase = 'Partie correcte, mais il y a des moments importants à revoir.';
+    } else {
+        phrase = 'Partie difficile. On va regarder tes erreurs ensemble, coup par coup.';
+    }
+
+    const fautes = (compte.gaffe || 0) + (compte.erreur || 0) + (compte.rate || 0);
+    if (fautes > 0 && !compte.brillant) {
+        phrase = phrase + ' Tu as fait ' + fautes + ' grosse(s) faute(s) : on va voir comment les éviter.';
+    }
+    return phrase;
+}
+
+
+// --- Le résumé (au début) ---
+function contenuResume(partie) {
+    if (!donnees.analyse) {
+        return bulleCoach('neutre', '<p class="bulle-texte">Je regarde ta partie avec Stockfish… En attendant, tu peux déjà la rejouer avec les flèches.</p>')
+            + blocAttente(partie);
+    }
+
+    const analyse = donnees.analyse;
+    let ouverture = '';
+    if (analyse.ouverture && analyse.ouverture.nom) {
+        const nom = decouperOuverture(analyse.ouverture.nom);
+        ouverture = '<p class="bulle-petit">Ouverture : <b>' + echapper(nom.famille) + '</b></p>';
+    }
+
+    const humeur = analyse.compte[partie.couleur].brillant || analyse.precision[partie.couleur] >= 80 ? 'bravo' : 'content';
+
+    return bulleCoach(humeur, '<p class="bulle-texte">' + phraseResume(partie) + '</p>' + ouverture)
+        + blocGraphe()
+        + '<div class="carte-verre bloc-resume">' + ongletResume(partie) + '</div>';
+}
+
+
+// --- Un coup (pendant le bilan) ---
+function contenuCoup(partie) {
+    if (variante) {
+        return contenuVariante(partie) + blocGraphe();
     }
 
     const coup = coupAffiche();
 
     if (!donnees.analyse) {
-        if (!coup) {
-            return '<div class="coach-tete"><span class="coach-titre">Position de départ</span></div>'
-                + '<p class="coach-texte">Tu peux déjà rejouer la partie pendant que Stockfish l\'analyse.</p>'
-                + '<p class="coach-astuce">' + ICONES.main + 'Bouge les pièces toi-même pour essayer d\'autres coups.</p>';
-        }
-        return '<div class="coach-tete"><span class="coach-titre"><b>' + echapper(coup.san) + '</b></span></div>'
-            + '<p class="coach-texte">L\'explication arrive dès que l\'analyse est finie.</p>';
-    }
-
-    if (!coup) {
-        let ouverture = '';
-        if (donnees.analyse.ouverture && donnees.analyse.ouverture.nom) {
-            const nom = decouperOuverture(donnees.analyse.ouverture.nom);
-            ouverture = '<p class="coach-texte">Ouverture : <b>' + echapper(nom.famille) + '</b>'
-                + (nom.variante ? ' <span class="discret">(' + echapper(nom.variante) + ')</span>' : '') + '</p>';
-        }
-        return '<div class="coach-tete"><span class="coach-titre">Début de la partie</span>'
-            + '<span class="puce-eval">' + texteEval(donnees.evals[0]) + '</span></div>'
-            + ouverture
-            + '<p class="coach-texte discret">Avance avec les flèches, ou clique sur un coup.</p>'
-            + '<p class="coach-astuce">' + ICONES.main + 'Bouge les pièces toi-même pour essayer d\'autres coups : Stockfish te dit si c\'est bon.</p>'
-            + boutonsFautes(partie);
+        return bulleCoach('neutre', '<div class="bulle-tete"><span class="bulle-titre"><b>' + echapper(coup.san) + '</b></span></div>'
+            + '<p class="bulle-texte">L\'explication arrive dès que l\'analyse est finie.</p>')
+            + blocAttente(partie)
+            + '<div class="carte-verre bloc-liste">' + listeDesCoups(true) + '</div>';
     }
 
     const info = CATEGORIES[coup.categorie];
@@ -879,34 +1184,43 @@ function contenuCoach(partie) {
     if (coup.couleur === partie.couleur) {
         qui = 'Toi';
     }
+    let temps = '';
+    if (coup.temps !== null && coup.temps !== undefined) {
+        temps = ' · ' + formaterDuree(coup.temps);
+    }
 
     let meilleur = '';
-    const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
-    if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
+    if (BONNES.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
         meilleur = boiteMeilleurCoup(coup);
     }
 
-    let temps = '';
-    if (coup.temps !== null && coup.temps !== undefined) {
-        temps = '<span class="coach-temps">' + ICONES.sablier + formaterDuree(coup.temps) + '</span>';
+    // Les boutons d'action (comme sur chess.com)
+    let actions = '';
+    if (BONNES.indexOf(coup.categorie) === -1 && coup.meilleurUci) {
+        actions = '<div class="actions-coach">'
+            + '<button class="bouton-action" data-action="meilleur">' + ICONES.etoile + 'Meilleur coup</button>';
+        if (coup.couleur === partie.couleur) {
+            actions = actions + '<button class="bouton-action bouton-action-fort" data-action="reessayer">' + ICONES.reessayer + 'Réessayer</button>';
+        }
+        actions = actions + '</div>';
     }
 
-    return '<div class="coach-tete" style="--c:' + info.couleur + '">'
-        + pastille(coup.categorie, 'grand')
-        + '<div class="coach-titre-bloc">'
-        + '<span class="coach-qui">' + qui + ' · coup ' + Math.ceil(ply / 2) + temps + '</span>'
-        + '<span class="coach-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
-        + '</div>'
-        + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span>'
-        + '</div>'
-        + '<p class="coach-texte">' + echapper(coup.explication) + '</p>'
+    const contenu = '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
+        + '<span class="bulle-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
+        + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span></div>'
+        + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>'
         + meilleur
-        + boutonsFautes(partie);
+        + '<p class="bulle-qui">' + qui + ' · coup ' + Math.ceil(ply / 2) + temps + '</p>';
+
+    return bulleCoach(humeurDuCoup(coup.categorie), contenu, info.couleur)
+        + actions
+        + blocGraphe()
+        + '<div class="carte-verre bloc-liste">' + listeDesCoups(true) + '</div>';
 }
 
 
-// La carte quand tu essaies tes propres coups
-function contenuCoachVariante(partie) {
+// --- Une variante (tes essais, le meilleur coup, ou « Réessayer ») ---
+function contenuVariante(partie) {
     const coup = coupAffiche();
 
     // Les coups de la variante, en petites étiquettes cliquables
@@ -930,199 +1244,152 @@ function contenuCoachVariante(partie) {
             + icone + '<span>' + numero + echapper(c.san) + '</span></button>';
     }
 
+    let titreBandeau = 'Variante';
+    if (variante.reessai) {
+        titreBandeau = 'Réessayer';
+    }
     const bandeau = '<div class="bandeau-variante">'
-        + '<div class="bandeau-variante-tete"><span class="badge-variante">Tes essais</span>'
-        + '<button class="bouton-petit" data-retour-partie>↩ Retour à la partie</button></div>'
-        + '<div class="etiquettes-variante">' + etiquettes + '</div>'
+        + '<span class="badge-variante">' + titreBandeau + '</span>'
+        + (etiquettes ? '<div class="etiquettes-variante">' + etiquettes + '</div>' : '')
         + '</div>';
 
+    // a) « Réessayer » : on attend ton coup
+    if (variante.reessai && variante.index === 0) {
+        const joue = variante.reessai.coupJoue;
+        let texte = 'À toi ! Trouve un meilleur coup que <b>' + echapper(joue.san) + '</b>. Bouge une pièce sur l\'échiquier.';
+        if (variante.reessai.message) {
+            texte = variante.reessai.message;
+        }
+        return bandeau
+            + bulleCoach('neutre', '<p class="bulle-texte">' + texte + '</p>')
+            + '<div class="actions-coach"><button class="bouton-action" data-action="solution">' + ICONES.etoile + 'Voir la solution</button></div>';
+    }
+
+    // b) Stockfish réfléchit
     if (coup.enCours) {
         return bandeau
-            + '<div class="coach-tete"><span class="rond-chargement"></span>'
-            + '<div class="coach-titre-bloc"><span class="coach-qui">Ton essai</span>'
-            + '<span class="coach-titre"><b>' + echapper(coup.san) + '</b> <span class="discret">· Stockfish regarde ton coup…</span></span></div></div>';
+            + bulleCoach('neutre', '<div class="bulle-tete"><span class="rond-chargement"></span>'
+                + '<span class="bulle-titre"><b>' + echapper(coup.san) + '</b> <span class="discret">· je regarde ton coup…</span></span></div>');
     }
 
     if (coup.echec || !coup.categorie) {
         return bandeau
-            + '<div class="coach-tete"><span class="coach-titre"><b>' + echapper(coup.san) + '</b></span></div>'
-            + '<p class="coach-texte">Impossible d\'analyser ce coup pour le moment.</p>';
+            + bulleCoach('neutre', '<p class="bulle-texte">Impossible d\'analyser ce coup pour le moment.</p>');
     }
 
     const info = CATEGORIES[coup.categorie];
+    const estBon = BONNES.indexOf(coup.categorie) !== -1;
     let meilleur = '';
-    const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
-    if (bonnes.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
+    if (!estBon && coup.meilleurSan) {
         meilleur = boiteMeilleurCoup(coup);
     }
 
+    // c) Résultat d'un « Réessayer »
+    if (variante.reessai && variante.index === 1) {
+        if (estBon) {
+            return bandeau
+                + bulleCoach('bravo', '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
+                    + '<span class="bulle-titre">Bien joué ! <b>' + echapper(coup.san) + '</b> ' + info.phrase + '.</span></div>'
+                    + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>', info.couleur)
+                + '<div class="actions-coach"><button class="bouton-action bouton-action-fort" data-action="continuer">Continuer le bilan →</button></div>';
+        }
+        return bandeau
+            + bulleCoach('inquiet', '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
+                + '<span class="bulle-titre">Pas encore… <b>' + echapper(coup.san) + '</b> ' + info.phrase + '.</span></div>'
+                + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>', info.couleur)
+            + '<div class="actions-coach">'
+            + '<button class="bouton-action bouton-action-fort" data-action="reessayer-encore">' + ICONES.reessayer + 'Réessayer</button>'
+            + '<button class="bouton-action" data-action="solution">' + ICONES.etoile + 'Voir la solution</button>'
+            + '</div>';
+    }
+
+    // d) Un coup de variante normal
     let qui = 'Ton essai · pour l\'adversaire';
     if (coup.couleur === partie.couleur) {
         qui = 'Ton essai · pour toi';
     }
-
     return bandeau
-        + '<div class="coach-tete" style="--c:' + info.couleur + '">'
-        + pastille(coup.categorie, 'grand')
-        + '<div class="coach-titre-bloc">'
-        + '<span class="coach-qui">' + qui + '</span>'
-        + '<span class="coach-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
-        + '</div>'
-        + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span>'
-        + '</div>'
-        + '<p class="coach-texte">' + echapper(coup.explication) + '</p>'
-        + meilleur;
-}
-
-
-// La boîte verte : le meilleur coup + pourquoi + la suite prévue
-function boiteMeilleurCoup(coup) {
-    let html = '<div class="coach-meilleur">'
-        + '<div class="coach-meilleur-tete"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
-    if (coup.pourquoiMeilleur) {
-        html = html + '<p class="coach-pourquoi">' + echapper(coup.pourquoiMeilleur) + '</p>';
-    }
-    if (coup.suiteMeilleure) {
-        html = html + '<p class="coach-suite">Suite : ' + echapper(coup.suiteMeilleure) + '</p>';
-    }
-    return html + '</div>';
-}
-
-
-function boutonsFautes(partie) {
-    // Trouver ta faute précédente et suivante
-    let precedente = -1;
-    let suivante = -1;
-    for (let i = 0; i < donnees.coups.length; i++) {
-        const c = donnees.coups[i];
-        if (c.couleur !== partie.couleur || FAUTES.indexOf(c.categorie) === -1) {
-            continue;
-        }
-        if (i + 1 < ply) {
-            precedente = i + 1;
-        }
-        if (i + 1 > ply && suivante === -1) {
-            suivante = i + 1;
-        }
-    }
-
-    if (precedente === -1 && suivante === -1) {
-        return '';
-    }
-
-    return '<div class="coach-actions">'
-        + '<button class="lien-faute" data-saut="' + precedente + '"' + (precedente === -1 ? ' disabled' : '') + '>← Ta faute précédente</button>'
-        + '<button class="lien-faute" data-saut="' + suivante + '"' + (suivante === -1 ? ' disabled' : '') + '>Ta faute suivante →</button>'
-        + '</div>';
-}
-
-
-function brancherCoach() {
-    const retour = conteneur.querySelector('#coach [data-retour-partie]');
-    if (retour) {
-        retour.addEventListener('click', retourALaPartie);
-    }
-
-    const etiquettes = conteneur.querySelectorAll('#coach [data-index-variante]');
-    for (let i = 0; i < etiquettes.length; i++) {
-        etiquettes[i].addEventListener('click', function () {
-            variante.index = parseInt(etiquettes[i].getAttribute('data-index-variante'));
-            selection = null;
-            dessinerPosition();
-        });
-    }
-
-    const sauts = conteneur.querySelectorAll('#coach [data-saut]');
-    for (let i = 0; i < sauts.length; i++) {
-        sauts[i].addEventListener('click', function () {
-            const cible = parseInt(sauts[i].getAttribute('data-saut'));
-            if (cible >= 0) {
-                allerA(cible);
-            }
-        });
-    }
+        + bulleCoach(humeurDuCoup(coup.categorie), '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
+            + '<span class="bulle-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
+            + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span></div>'
+            + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>'
+            + meilleur
+            + '<p class="bulle-qui">' + qui + '</p>', info.couleur);
 }
 
 
 // -------------------------------------------------------------
-//  Le panneau de droite
+//  Les boutons d'action : Meilleur coup, Réessayer, Solution...
 // -------------------------------------------------------------
-function dessinerPanneau() {
-    const panneau = conteneur.querySelector('#panneau');
-    if (!panneau) {
+function faireAction(action) {
+    // Sur téléphone, l'échiquier est plus haut : on remonte pour le voir
+    if (window.innerWidth <= 1020 && action !== 'relancer') {
+        const zone = conteneur.querySelector('.colonne-plateau');
+        if (zone && zone.getBoundingClientRect().top < 0) {
+            zone.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    if (action === 'meilleur') {
+        // On revient juste avant ton coup et on joue le meilleur à la place
+        const coup = donnees.coups[ply - 1];
+        ply = ply - 1;
+        variante = null;
+        jouerCoupUci(coup.meilleurUci);
         return;
     }
-    const partie = trouverPartie(idPartie);
 
-    // Les boutons sont EN HAUT : comme ça ils ne bougent jamais,
-    // peu importe la longueur du texte de la carte en dessous.
-    let html = barreDeControles('controles controles-panneau')
-        + '<div class="carte-coach carte-verre" id="coach"></div>';
-
-    if (donnees.analyse) {
-        html = html + '<div class="carte-verre bloc-graphe" id="graphe" title="Clique pour aller à ce moment"></div>';
-    } else {
-        html = html + blocAttente(partie);
+    if (action === 'reessayer') {
+        const coup = donnees.coups[ply - 1];
+        ply = ply - 1;
+        variante = { base: ply, coups: [], index: 0, reessai: { coupJoue: coup, message: '' } };
+        selection = null;
+        dessinerPosition();
+        return;
     }
 
-    const onglets = [
-        { cle: 'resume', nom: 'Résumé' },
-        { cle: 'coups', nom: 'Coups' },
-        { cle: 'temps', nom: 'Temps' }
-    ];
-    html = html + '<div class="onglets-partie">';
-    for (let i = 0; i < onglets.length; i++) {
-        html = html + '<button class="onglet' + (onglets[i].cle === onglet ? ' actif' : '') + '" data-onglet-partie="' + onglets[i].cle + '">' + onglets[i].nom + '</button>';
-    }
-    html = html + '</div>';
-
-    html = html + '<div class="contenu-onglet carte-verre">';
-    if (onglet === 'resume') {
-        html = html + ongletResume(partie);
-    } else if (onglet === 'coups') {
-        html = html + ongletCoups(partie);
-    } else {
-        html = html + ongletTemps(partie);
-    }
-    html = html + '</div>';
-
-    panneau.innerHTML = html;
-    brancherControles(panneau);
-
-    // Clics
-    const boutonsOnglets = panneau.querySelectorAll('[data-onglet-partie]');
-    for (let i = 0; i < boutonsOnglets.length; i++) {
-        boutonsOnglets[i].addEventListener('click', function () {
-            onglet = boutonsOnglets[i].getAttribute('data-onglet-partie');
-            dessinerPanneau();
-            dessinerPosition();
-        });
+    if (action === 'reessayer-encore') {
+        variante.coups = [];
+        variante.index = 0;
+        variante.reessai.message = '';
+        selection = null;
+        dessinerPosition();
+        return;
     }
 
-    const graphe = panneau.querySelector('#graphe');
-    if (graphe) {
-        graphe.addEventListener('click', function (evenement) {
-            const svg = graphe.querySelector('svg');
-            const zone = svg.getBoundingClientRect();
-            const n = parseInt(svg.getAttribute('data-n'));
-            const fraction = (evenement.clientX - zone.left) / zone.width;
-            allerA(Math.round(fraction * n));
-        });
+    if (action === 'solution') {
+        const meilleurUci = variante.reessai.coupJoue.meilleurUci;
+        variante.coups = [];
+        variante.index = 0;
+        jouerCoupUci(meilleurUci);
+        return;
     }
 
-    const cliquables = panneau.querySelectorAll('[data-ply]');
-    for (let i = 0; i < cliquables.length; i++) {
-        cliquables[i].addEventListener('click', function () {
-            allerA(parseInt(cliquables[i].getAttribute('data-ply')));
-        });
+    if (action === 'relancer') {
+        ajouterALaFile(idPartie, true);
+        return;
     }
 
-    const relancer = panneau.querySelector('[data-relancer]');
-    if (relancer) {
-        relancer.addEventListener('click', function () {
-            ajouterALaFile(idPartie, true);
-        });
+    if (action === 'continuer') {
+        // On reprend le bilan au coup qui suit ton erreur
+        const base = variante.base;
+        variante = null;
+        ply = base + 1;
+        allerA(Math.min(base + 2, donnees.positions.length - 1));
     }
+}
+
+
+// Joue un coup donné en notation "e2e4" (ex. le meilleur coup)
+function jouerCoupUci(uci) {
+    if (!uci) {
+        return;
+    }
+    let promotion = null;
+    if (uci.length > 4) {
+        promotion = uci[4];
+    }
+    jouerCoup(uci.slice(0, 2), uci.slice(2, 4), promotion, false);
 }
 
 
@@ -1133,7 +1400,7 @@ function blocAttente(partie) {
 
     if (etat.erreursAnalyse[partie.id]) {
         return '<div class="carte-verre bloc-attente"><b>L\'analyse a échoué</b><p>Ça arrive rarement. Tu peux réessayer.</p>'
-            + '<button class="bouton-principal" data-relancer>Réessayer</button></div>';
+            + '<button class="bouton-principal" data-action="relancer">Réessayer</button></div>';
     }
 
     if (etat.enCours === partie.id) {
@@ -1224,9 +1491,9 @@ function ongletResume(partie) {
 }
 
 
-// --- Onglet Coups ---
-function ongletCoups(partie) {
-    let html = '<div class="liste-coups">';
+// --- La liste des coups (deux colonnes, avec les icônes) ---
+function listeDesCoups(compacte) {
+    let html = '<div class="liste-coups' + (compacte ? ' liste-compacte' : '') + '">';
 
     for (let i = 0; i < donnees.coups.length; i = i + 2) {
         html = html + '<div class="rangee-coups"><span class="numero">' + (i / 2 + 1) + '.</span>';
@@ -1238,11 +1505,11 @@ function ongletCoups(partie) {
             const c = donnees.coups[k];
             let icone = '';
             if (donnees.analyse) {
-                icone = pastille(c.categorie, 'petit');
+                icone = iconeCategorie(c.categorie, 17);
             }
-            html = html + '<button class="coup-liste' + (ply === k + 1 ? ' actif' : '') + '" data-ply="' + (k + 1) + '">'
+            html = html + '<button class="coup-liste' + (ply === k + 1 && !variante ? ' actif' : '') + '" data-ply="' + (k + 1) + '">'
                 + icone + '<span>' + echapper(c.san) + '</span>'
-                + (c.temps !== null && c.temps !== undefined ? '<span class="temps-coup">' + formaterDuree(c.temps) + '</span>' : '')
+                + (c.temps !== null && c.temps !== undefined && !compacte ? '<span class="temps-coup">' + formaterDuree(c.temps) + '</span>' : '')
                 + '</button>';
         }
         html = html + '</div>';
