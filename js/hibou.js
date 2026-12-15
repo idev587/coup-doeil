@@ -22,7 +22,15 @@ export function humeurDuCoup(categorie) {
 }
 
 
+let compteur = 0;
+
+
 export function hibou(humeur) {
+    // Chaque dessin a ses propres noms de dégradés (sinon le navigateur
+    // peut prendre ceux d'un hibou caché et le corps devient invisible)
+    compteur++;
+    const n = String(compteur);
+
     // Les sourcils changent selon l'humeur
     let sourcils = '';
     if (humeur === 'inquiet') {
@@ -42,7 +50,7 @@ export function hibou(humeur) {
     } else {
         yeux = '<g class="hibou-yeux">'
             + '<circle cx="34" cy="44" r="14" fill="#fff" /><circle cx="66" cy="44" r="14" fill="#fff" />'
-            + '<circle cx="35" cy="45" r="8.5" fill="url(#hibou-iris)" /><circle cx="65" cy="45" r="8.5" fill="url(#hibou-iris)" />'
+            + '<circle cx="35" cy="45" r="8.5" fill="url(#hibou-iris' + n + ')" /><circle cx="65" cy="45" r="8.5" fill="url(#hibou-iris' + n + ')" />'
             + '<circle cx="35" cy="45" r="4.2" fill="#0b0e15" /><circle cx="65" cy="45" r="4.2" fill="#0b0e15" />'
             + '<circle cx="37.5" cy="42" r="1.8" fill="#fff" /><circle cx="67.5" cy="42" r="1.8" fill="#fff" />'
             + '</g>';
@@ -65,17 +73,17 @@ export function hibou(humeur) {
 
     return '<svg class="hibou-svg hibou-' + humeur + '" viewBox="0 0 100 100" aria-hidden="true">'
         + '<defs>'
-        + '<linearGradient id="hibou-corps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b7bff" /><stop offset="1" stop-color="#4b3fd1" /></linearGradient>'
-        + '<linearGradient id="hibou-ventre" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8d2ff" /><stop offset="1" stop-color="#a9a0ff" /></linearGradient>'
-        + '<radialGradient id="hibou-iris"><stop offset="0.3" stop-color="#22d3ee" /><stop offset="1" stop-color="#5b8def" /></radialGradient>'
+        + '<linearGradient id="hibou-corps' + n + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b7bff" /><stop offset="1" stop-color="#4b3fd1" /></linearGradient>'
+        + '<linearGradient id="hibou-ventre' + n + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8d2ff" /><stop offset="1" stop-color="#a9a0ff" /></linearGradient>'
+        + '<radialGradient id="hibou-iris' + n + '"><stop offset="0.3" stop-color="#22d3ee" /><stop offset="1" stop-color="#5b8def" /></radialGradient>'
         + '</defs>'
         + etoiles
         // les aigrettes (oreilles)
-        + '<path d="M20 26 L16 6 L34 18 Z" fill="url(#hibou-corps)" />'
-        + '<path d="M80 26 L84 6 L66 18 Z" fill="url(#hibou-corps)" />'
+        + '<path d="M20 26 L16 6 L34 18 Z" fill="url(#hibou-corps' + n + ')" />'
+        + '<path d="M80 26 L84 6 L66 18 Z" fill="url(#hibou-corps' + n + ')" />'
         // le corps
-        + '<ellipse cx="50" cy="54" rx="38" ry="40" fill="url(#hibou-corps)" />'
-        + '<ellipse cx="50" cy="72" rx="22" ry="20" fill="url(#hibou-ventre)" />'
+        + '<ellipse cx="50" cy="54" rx="38" ry="40" fill="url(#hibou-corps' + n + ')" />'
+        + '<ellipse cx="50" cy="72" rx="22" ry="20" fill="url(#hibou-ventre' + n + ')" />'
         + '<path d="M42 70 q4 4 8 0 q4 4 8 0 M44 78 q3 3 6 0 q3 3 6 0" fill="none" stroke="#8b7bff" stroke-width="1.6" stroke-linecap="round" />'
         // les ailes
         + '<ellipse cx="14" cy="62" rx="7" ry="16" fill="#4b3fd1" transform="rotate(12 14 62)" />'

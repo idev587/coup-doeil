@@ -941,8 +941,29 @@ function dessinerPanneau() {
             + '" data-onglet-partie="' + onglets[i].cle + '">' + onglets[i].nom + '</button>';
     }
 
+    // L'entête : sur ordinateur, on y met aussi l'adversaire et le résultat
+    const partie = trouverPartie(idPartie);
+    const joueurs = moiEtAdversaire(partie);
+    let titreResultat = 'Défaite';
+    if (partie.resultat === 'victoire') {
+        titreResultat = 'Victoire';
+    }
+    if (partie.resultat === 'nulle') {
+        titreResultat = 'Nulle';
+    }
+
     panneau.innerHTML = '<div class="panneau-entete">'
-        + '<div class="panneau-titre"><img src="img/logo.svg" alt="" width="22" height="22">Bilan de la partie</div>'
+        + '<a href="#/" class="bouton-son seulement-ordi" title="Retour à tes parties">' + ICONES.retour + '</a>'
+        + '<div class="panneau-titre">'
+        + '<span class="seulement-ordi titre-partie-panneau">'
+        + '<span class="ligne-titre"><span class="badge-resultat resultat-' + partie.resultat + '">' + titreResultat + '</span>'
+        + '<span>vs <b>' + echapper(joueurs.adversaire.nom) + '</b></span></span>'
+        + '<span class="sous-titre-panneau">' + (NOMS_CADENCES[partie.cadence] || '') + ' · ' + formaterDate(partie.fin)
+        + (partie.raison ? ' · ' + echapper(partie.raison) : '') + '</span>'
+        + '</span>'
+        + '<span class="seulement-mobile"><img src="img/logo.svg" alt="" width="22" height="22">Bilan de la partie</span>'
+        + '</div>'
+        + '<a class="bouton-son seulement-ordi" href="' + echapper(partie.url) + '" target="_blank" rel="noopener" title="Voir sur chess.com">' + ICONES.lien + '</a>'
         + '<button class="bouton-son" id="bouton-son" title="Activer / couper le son">' + (sonActif() ? ICONES.son : ICONES.sonCoupe) + '</button>'
         + '</div>'
         + '<div class="onglets-partie">' + boutonsOnglets + '</div>'

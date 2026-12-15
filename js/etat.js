@@ -31,7 +31,8 @@ export const etat = {
     actions: {},            // fonctions partagées (ex. charger plus de mois)
 
     reglages: {
-        profondeur: lireReglage('profondeur', 18),
+        // 13 = la profondeur sur laquelle la précision a été calibrée (la plus proche de chess.com)
+        profondeur: lireReglage('profondeur2', 13),
         nbAuto: lireReglage('nbAuto', 10),
         pieces: lireReglage('pieces', 'maestro'),
         plateau: lireReglage('plateau', 'vert')

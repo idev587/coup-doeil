@@ -455,7 +455,7 @@ function installerFenetres() {
         evenement.preventDefault();
         etat.reglages.profondeur = parseInt(document.getElementById('choix-profondeur').value);
         etat.reglages.nbAuto = parseInt(document.getElementById('choix-auto').value);
-        ecrireReglage('profondeur', etat.reglages.profondeur);
+        ecrireReglage('profondeur2', etat.reglages.profondeur);
         ecrireReglage('nbAuto', etat.reglages.nbAuto);
         fermerFenetres();
         remplirFileAuto();

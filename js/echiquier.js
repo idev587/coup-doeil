@@ -90,9 +90,9 @@ function dessinerFleche(de, a, orientation, couleur) {
     const longueur = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
     const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
 
-    const corps = 11;       // demi-largeur du trait
-    const tete = 26;        // demi-largeur de la pointe
-    const longTete = 38;    // longueur de la pointe
+    const corps = 13;       // demi-largeur du trait
+    const tete = 30;        // demi-largeur de la pointe
+    const longTete = 42;    // longueur de la pointe
     const debut = 18;       // on part un peu après le centre de la case
     const fin = longueur - 8;
 
@@ -106,7 +106,7 @@ function dessinerFleche(de, a, orientation, couleur) {
         debut + ',' + corps
     ].join(' ');
 
-    return '<polygon points="' + points + '" fill="' + couleur + '" opacity="0.85" '
+    return '<polygon points="' + points + '" fill="' + couleur + '" opacity="0.92" stroke="rgba(0,0,0,0.35)" stroke-width="3" stroke-linejoin="round" '
         + 'transform="translate(' + x1 + ',' + y1 + ') rotate(' + angle + ')" />';
 }
 
@@ -153,7 +153,7 @@ export function dessinerEchiquier(conteneur, options) {
     }
 
     // 2) Le dernier coup joué, en couleur
-    let couleurCoup = 'rgba(255, 221, 87, 0.75)';
+    let couleurCoup = '#f6e35a';
     if (options.categorie && CATEGORIES[options.categorie]) {
         couleurCoup = CATEGORIES[options.categorie].couleur;
     }

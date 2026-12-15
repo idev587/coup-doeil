@@ -16,7 +16,7 @@ import { lirePgn, lireCadence } from './pgn.js';
 import { chercherPosition } from './livre.js';
 
 
-export const VERSION_ANALYSE = 3;
+export const VERSION_ANALYSE = 4;
 
 const VALEURS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NOMS_PIECES = { p: 'pion', n: 'cavalier', b: 'fou', r: 'tour', q: 'dame', k: 'roi' };
@@ -448,7 +448,10 @@ function expliquerBonCoup(infos) {
         if (infos.matApres !== null) {
             return 'Sacrifice brillant ! Tu donnes du matériel, mais ça mène à un mat forcé en ' + infos.matApres + '.';
         }
-        return 'Sacrifice brillant ! Tu donnes du matériel, mais c\'est le meilleur coup de la position.';
+        if (infos.coup.uci === infos.meilleurUci) {
+            return 'Sacrifice brillant ! Tu donnes une pièce, mais c\'est le meilleur coup de la position.';
+        }
+        return 'Sacrifice brillant ! Tu donnes une pièce, et c\'est presque aussi fort que ' + infos.meilleurSan + '.';
     }
     if (categorie === 'genial') {
         return 'Le seul bon coup ici ! Les autres coups étaient beaucoup moins bons (' + infos.secondSan + ' donnait seulement ' + infos.evalSecond + ' pour toi).';
@@ -720,23 +723,100 @@ function peutEtrePriseAvecGain(jeu, nomCase) {
 }
 
 
-// Le coup laisse-t-il une pièce (cavalier ou plus) en prise ?
-function laissePieceEnPrise(fenAvant, fenApres, coup) {
-    const avant = new Chess(fenAvant);
+// Pour choisir qui prend en premier : la pièce la moins chère d'abord,
+// le roi en dernier
+function valeurPourPrendre(type) {
+    if (type === 'k') {
+        return 100;
+    }
+    return VALEURS[type];
+}
+
+
+// Échange sur une case.
+// Le camp qui a le trait (dans "jeu") commence à prendre sur cette case,
+// toujours avec sa pièce la moins chère, et l'autre camp reprend.
+// Chaque camp peut s'arrêter quand ça ne vaut plus la peine.
+// Renvoie ce que le camp qui a le trait GAGNE (0 = rien à gagner).
+// Les coups sont des coups légaux : une pièce clouée ne prend pas,
+// et si le roi est en échec, il faut d'abord parer l'échec.
+function gainEchange(jeu, nomCase, niveau) {
+    const cible = jeu.get(nomCase);
+    if (!cible || niveau > 8) {
+        return 0;
+    }
+
+    // La prise avec la pièce la moins chère
+    const coups = jeu.moves({ verbose: true });
+    let choix = null;
+    for (let i = 0; i < coups.length; i++) {
+        const m = coups[i];
+        if (m.to !== nomCase || !m.captured) {
+            continue;
+        }
+        if (choix === null || valeurPourPrendre(m.piece) < valeurPourPrendre(choix.piece)) {
+            choix = m;
+        }
+    }
+    if (choix === null) {
+        return 0;
+    }
+
+    // On joue la prise, puis on regarde ce que l'autre camp regagne
+    const copie = new Chess(jeu.fen());
+    copie.move({ from: choix.from, to: choix.to, promotion: choix.promotion });
+
+    let gain = VALEURS[cible.type] - gainEchange(copie, nomCase, niveau + 1);
+    if (choix.promotion) {
+        gain = gain + VALEURS[choix.promotion] - 1;
+    }
+
+    // Si prendre fait perdre du matériel, on ne prend pas : 0
+    return Math.max(0, gain);
+}
+
+
+// La même position, mais c'est à "couleur" de jouer
+// (pour savoir ce que l'adversaire pouvait prendre AVANT notre coup)
+function positionAvecTrait(fen, couleur) {
+    const morceaux = fen.split(' ');
+    morceaux[1] = couleur;
+    morceaux[3] = '-';
+    try {
+        return new Chess(morceaux.join(' '));
+    } catch (e) {
+        return null;
+    }
+}
+
+
+// Le coup SACRIFIE-t-il une pièce (cavalier, fou, tour ou dame) ?
+// = l'adversaire peut la prendre, et on y perd au moins 2 points de matériel.
+// C'est la définition de chess.com : « un bon sacrifice de pièce ».
+// Même si prendre est une mauvaise idée pour l'adversaire
+// (ex. il prend le cavalier mais perd sa dame), ça compte comme sacrifice.
+function sacrifiePiece(fenAvant, fenApres, coup) {
     const apres = new Chess(fenApres);
 
-    // a) La pièce qu'on vient de jouer (sauf si elle vient de prendre aussi gros)
+    // a) La pièce qu'on vient de jouer
     if (coup.piece !== 'p' && coup.piece !== 'k') {
         let valeurPrise = 0;
         if (coup.prise) {
             valeurPrise = VALEURS[coup.prise];
         }
-        if (VALEURS[coup.piece] - valeurPrise >= 2 && peutEtrePriseAvecGain(apres, coup.a)) {
+        const perdu = gainEchange(apres, coup.a, 0);
+        if (perdu - valeurPrise >= 2) {
             return true;
         }
     }
 
-    // b) Une autre de nos pièces qui n'était pas en danger avant
+    // b) Une autre de nos pièces, qui était en sécurité AVANT le coup
+    let adversaire = 'w';
+    if (coup.couleur === 'w') {
+        adversaire = 'b';
+    }
+    const avant = positionAvecTrait(fenAvant, adversaire);
+
     const cases = casesDesPieces(apres, coup.couleur);
     for (let i = 0; i < cases.length; i++) {
         const nomCase = cases[i];
@@ -747,7 +827,17 @@ function laissePieceEnPrise(fenAvant, fenApres, coup) {
         if (VALEURS[piece.type] < 3) {
             continue;
         }
-        if (peutEtrePriseAvecGain(apres, nomCase) && !estEnDanger(avant, nomCase)) {
+        if (gainEchange(apres, nomCase, 0) < 2) {
+            continue;
+        }
+        // Elle était déjà en prise avant ? Alors ce n'est pas ce coup qui la sacrifie
+        let dejaEnPrise = false;
+        if (avant !== null) {
+            dejaEnPrise = gainEchange(avant, nomCase, 0) >= 2;
+        } else {
+            dejaEnPrise = estEnDanger(new Chess(fenAvant), nomCase);
+        }
+        if (!dejaEnPrise) {
             return true;
         }
     }
@@ -926,17 +1016,27 @@ export function classerCoup(p) {
         }
     }
 
-    // --- Brillant : un bon sacrifice ---
-    // 2 façons de voir un sacrifice :
-    //   a) dans la suite prévue par Stockfish, tu perds du matériel
-    //   b) tu laisses une pièce "en prise" : l'adversaire PEUT la prendre
-    //      (même si la prendre est une mauvaise idée pour lui, ex. un mat après)
-    const sacrifice = (perteMateriel >= 2 || laissePieceEnPrise(fenAvant, fenApres, coup));
+    // --- Brillant : un bon sacrifice de pièce ---
+    // Les règles de chess.com :
+    //   1. c'est le meilleur coup, ou presque (Meilleur, Excellent, Très bien)
+    //   2. tu sacrifies une pièce. 2 façons de le voir :
+    //        a) l'adversaire PEUT prendre une de tes pièces et tu y perds
+    //           (même si prendre est une mauvaise idée pour lui, ex. un mat après)
+    //        b) dans la suite prévue par Stockfish, tu perds du matériel
+    //   3. après le coup, ta position n'est pas mauvaise
+    //   4. tu ne gagnais pas déjà facilement SANS ce coup
+    //      (= l'autre bon coup gagnait aussi très facilement)
+    const sacrifice = (perteMateriel >= 2 || sacrifiePiece(fenAvant, fenApres, coup));
     const bonCoup = (categorie === 'meilleur' || categorie === 'genial' || categorie === 'excellent');
-    if (bonCoup && sacrifice && chancesApres >= 50) {
-        if (chancesAvant < 95 || matApres !== null) {
-            categorie = 'brillant';
-        }
+
+    let chancesSansCeCoup = chancesAvant;
+    if (coup.uci === meilleurUci && avant.lignes.length > 1) {
+        chancesSansCeCoup = chancesPour(avant.lignes[1].ev, couleur);
+    }
+    const gagnaitDeja = (chancesSansCeCoup >= 95 && matApres === null);
+
+    if (bonCoup && sacrifice && chancesApres >= 45 && !gagnaitDeja) {
+        categorie = 'brillant';
     }
 
     // --- Précision du coup ---
@@ -949,6 +1049,7 @@ export function classerCoup(p) {
         coup: coup,
         categorie: categorie,
         meilleurSan: meilleurSan,
+        meilleurUci: meilleurUci,
         matAvant: matAvant,
         matApres: matApres,
         matSubi: matSubi,

@@ -117,6 +117,9 @@ const SYMBOLES = {
 };
 
 
+let compteurIcones = 0;
+
+
 export function iconeCategorie(categorie, taille) {
     const info = CATEGORIES[categorie];
     if (!info) {
@@ -124,7 +127,8 @@ export function iconeCategorie(categorie, taille) {
     }
 
     const t = taille || 24;
-    const id = 'degrade-' + categorie;
+    compteurIcones++;
+    const id = 'degrade-' + categorie + '-' + compteurIcones;
     const symbole = SYMBOLES[categorie]();
 
     return '<svg class="icone-categorie" width="' + t + '" height="' + t + '" viewBox="0 0 32 32" aria-label="' + info.nom + '">'

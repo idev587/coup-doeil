@@ -4,16 +4,16 @@
    ============================================================= */
 
 :root {
-    --fond: #07090f;
-    --surface: rgba(19, 24, 35, 0.72);
-    --surface-pleine: #121723;
-    --surface-2: #1a2030;
-    --bord: rgba(255, 255, 255, 0.07);
-    --bord-fort: rgba(255, 255, 255, 0.13);
+    --fond: #191c23;
+    --surface: rgba(39, 43, 54, 0.88);
+    --surface-pleine: #262a34;
+    --surface-2: #323744;
+    --bord: rgba(255, 255, 255, 0.09);
+    --bord-fort: rgba(255, 255, 255, 0.17);
 
-    --texte: #eef1f7;
-    --texte-2: #a7b0c3;
-    --texte-3: #6b7489;
+    --texte: #f4f6fb;
+    --texte-2: #c0c7d6;
+    --texte-3: #8d97ab;
 
     --violet: #8b7bff;
     --cyan: #22d3ee;
@@ -93,9 +93,9 @@ h1, h2, h3 {
     pointer-events: none;
     z-index: -1;
     background:
-        radial-gradient(800px 500px at 10% -10%, rgba(139, 123, 255, 0.18), transparent 60%),
-        radial-gradient(700px 500px at 95% 0%, rgba(34, 211, 238, 0.12), transparent 60%),
-        radial-gradient(900px 600px at 50% 110%, rgba(91, 141, 239, 0.08), transparent 60%);
+        radial-gradient(900px 600px at 10% -10%, rgba(139, 123, 255, 0.16), transparent 60%),
+        radial-gradient(800px 500px at 95% 0%, rgba(34, 211, 238, 0.1), transparent 60%),
+        linear-gradient(180deg, #1d2029 0%, #181b22 100%);
 }
 
 .degrade-texte {
@@ -150,7 +150,7 @@ h1, h2, h3 {
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgba(7, 9, 15, 0.72);
+    background: rgba(24, 27, 34, 0.86);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--bord);
@@ -3058,5 +3058,191 @@ h1, h2, h3 {
         margin-left: auto;
         color: #8a90a6;
         font-size: 12px;
+    }
+}
+
+
+/* =============================================================
+   Échiquier plus grand et plus lisible
+   ============================================================= */
+
+.seulement-mobile {
+    display: none;
+}
+
+/* Les coups joués bien visibles */
+.surbrillance {
+    opacity: 0.72;
+}
+
+.coord {
+    font-size: clamp(9px, 1.3vw, 13px);
+    font-weight: 800;
+}
+
+.piece {
+    filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.3));
+}
+
+.plateau {
+    border-radius: 8px;
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.75), 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+
+.barre-eval {
+    width: 26px;
+    background: #3a3f4c;
+}
+
+.barre-eval-texte {
+    font-size: 10.5px;
+}
+
+.joueur {
+    min-height: 44px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 15.5px;
+}
+
+/* Le panneau plus clair et plus aéré */
+.panneau-bilan {
+    background: linear-gradient(180deg, rgba(44, 49, 61, 0.95) 0%, rgba(36, 40, 50, 0.95) 100%);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.panneau-entete {
+    gap: 6px;
+    padding: 12px 12px 10px;
+}
+
+.panneau-titre {
+    flex: 1;
+    min-width: 0;
+}
+
+.titre-partie-panneau {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ligne-titre {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sous-titre-panneau {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--texte-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.panneau-bilan .onglet.actif {
+    background: #f4f6fb;
+    color: #161922;
+    box-shadow: none;
+}
+
+.panneau-bilan .carte-verre {
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.graphe-eval {
+    height: 120px;
+}
+
+.panneau-bilan .graphe-eval {
+    border-radius: 8px;
+}
+
+/* La liste des coups, façon tableau */
+.panneau-bilan .rangee-coups {
+    grid-template-columns: 38px 1fr 1fr;
+    border-radius: 6px;
+    padding: 1px 0;
+}
+
+.panneau-bilan .rangee-coups:nth-child(odd) {
+    background: rgba(255, 255, 255, 0.045);
+}
+
+.panneau-bilan .coup-liste {
+    font-size: 14.5px;
+    padding: 5px 8px;
+}
+
+.panneau-bilan .coup-liste.actif {
+    background: #f4f6fb;
+    color: #161922;
+    box-shadow: none;
+}
+
+.panneau-bilan .numero {
+    font-weight: 700;
+}
+
+.bulle {
+    background: #ffffff;
+}
+
+.bulle::before {
+    border-right-color: #ffffff;
+}
+
+.coach-hibou {
+    width: 66px;
+    height: 66px;
+}
+
+/* --- Ordinateur : on enlève la barre du haut, l'échiquier prend la place --- */
+@media (min-width: 1021px) {
+    .page-partie {
+        --taille-plateau: max(400px, min(960px, calc(100vh - 176px), calc(100vw - 560px)));
+        padding-top: 12px;
+        padding-bottom: 12px;
+    }
+
+    .page-partie .barre-retour {
+        display: none;
+    }
+
+    .page-partie .grille-partie {
+        grid-template-columns: auto 430px;
+        gap: 20px;
+    }
+
+    .panneau-bilan {
+        height: calc(var(--taille-plateau) + 88px);
+        top: 76px;
+    }
+
+    .page-partie .colonne-plateau {
+        top: 76px;
+    }
+}
+
+@media (max-width: 1020px) {
+    .seulement-ordi {
+        display: none;
+    }
+
+    .seulement-mobile {
+        display: flex;
+        align-items: center;
+        gap: 9px;
     }
 }
