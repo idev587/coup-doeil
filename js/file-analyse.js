@@ -67,9 +67,58 @@ export function remplirFileAuto() {
 }
 
 
+// Combien de parties restent à faire (la file + celle en cours)
+export function nombreRestant() {
+    let restant = etat.file.length;
+    if (etat.enCours !== null) {
+        restant = restant + 1;
+    }
+    return restant;
+}
+
+
+// Les parties de la liste qui ne sont pas encore analysées
+export function partiesNonAnalysees(parties) {
+    const liste = [];
+    for (let i = 0; i < parties.length; i++) {
+        const partie = parties[i];
+        if (estAnalysable(partie) && !estAnalysee(partie.id)) {
+            liste.push(partie);
+        }
+    }
+    return liste;
+}
+
+
+// « Tout analyser » : toutes les parties de la liste vont dans la file,
+// de la plus récente à la plus ancienne
+export function toutAnalyser(parties) {
+    const aFaire = partiesNonAnalysees(parties);
+    for (let i = 0; i < aFaire.length; i++) {
+        const id = aFaire[i].id;
+        delete etat.erreursAnalyse[id];
+        if (etat.file.indexOf(id) === -1 && etat.enCours !== id) {
+            etat.file.push(id);
+        }
+    }
+    etat.lot = { total: nombreRestant() };
+    notifier('file');
+    demarrerBoucle();
+}
+
+
+// Arrête « Tout analyser » (la partie en cours se termine quand même)
+export function arreterLot() {
+    etat.file = [];
+    etat.lot = null;
+    notifier('file');
+}
+
+
 // Arrête tout (ex. quand on change de compte)
 export function viderFile() {
     etat.file = [];
+    etat.lot = null;
     controle.annule = true;
     if (moteur) {
         moteur.arreter();
@@ -140,5 +189,10 @@ async function demarrerBoucle() {
 
     if (controle === monControle) {
         enMarche = false;
+        // « Tout analyser » est fini
+        if (etat.lot !== null && etat.file.length === 0) {
+            etat.lot = null;
+            notifier('file');
+        }
     }
 }

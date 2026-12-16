@@ -733,10 +733,16 @@ function optionsPlateau() {
         }
     }
 
+    // Mode variante : la flèche jaune montre le prochain meilleur coup
+    if (variante && variante.index > 0 && coup && !coup.enCours && coup.prochain) {
+        options.flecheProchain = { de: coup.prochain.de, a: coup.prochain.a };
+    }
+
     if (selection) {
         options.selection = selection;
         options.cibles = ciblesDe(selection);
         options.fleche = null;
+        options.flecheProchain = null;
     }
 
     return options;
@@ -825,6 +831,10 @@ function dessinerCoachMini() {
     } else if (coup && coup.categorie && CATEGORIES[coup.categorie]) {
         const info = CATEGORIES[coup.categorie];
         contenu = iconeCategorie(coup.categorie, 22) + '<span style="color:' + info.couleur + '"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>';
+        // En variante : le prochain meilleur coup (la flèche jaune)
+        if (variante && coup.prochain) {
+            contenu = contenu + '<span class="puce-prochain"><span class="point-jaune"></span>' + echapper(coup.prochain.san) + '</span>';
+        }
     } else if (enModeResume() && donnees.analyse) {
         contenu = '<span>Ton bilan est prêt : appuie sur <b>Commencer le bilan</b></span>';
     } else if (coup) {
@@ -897,7 +907,14 @@ function ligneJoueur(joueur, couleur, estMoi, partie) {
         classeHorloge = classeHorloge + ' horloge-active';
     }
 
-    return '<span class="pion-' + (couleur === 'w' ? 'blanc' : 'noir') + '"></span>'
+    // Petit avatar : la première lettre du pseudo, sur la couleur de ses pièces
+    const initiale = (joueur.nom || '?').charAt(0).toUpperCase();
+    let classeAvatar = 'avatar-joueur avatar-' + couleur;
+    if (aLeTrait) {
+        classeAvatar = classeAvatar + ' a-le-trait';
+    }
+
+    return '<span class="' + classeAvatar + '">' + echapper(initiale) + '</span>'
         + '<b>' + echapper(joueur.nom) + '</b>'
         + '<span class="elo">' + echapper(joueur.elo) + '</span>'
         + (estMoi ? '<span class="etiquette-toi">toi</span>' : '')
@@ -1136,6 +1153,29 @@ function boiteMeilleurCoup(coup) {
 }
 
 
+// La boîte jaune : le prochain meilleur coup (après ton coup de variante)
+function boiteProchainCoup(coup, partie) {
+    const prochain = coup.prochain;
+    if (!prochain) {
+        return '';
+    }
+    let qui = 'pour l\'adversaire';
+    if (prochain.couleur === partie.couleur) {
+        qui = 'pour toi';
+    }
+    let suite = '';
+    if (prochain.suite && prochain.suite.length > 0) {
+        suite = '<p class="coach-suite">Suite possible : ' + echapper(prochain.san + ' ' + prochain.suite.join(' ')) + '</p>';
+    }
+    return '<div class="coach-prochain">'
+        + '<div class="coach-prochain-tete"><span class="fleche-jaune"></span>'
+        + '<span>Prochain meilleur coup <span class="qui-prochain">' + qui + '</span> : <b>' + echapper(prochain.san) + '</b></span></div>'
+        + suite
+        + '<button class="bouton-prochain" data-action="jouer-prochain">' + ICONES.suivant + 'Jouer ' + echapper(prochain.san) + '</button>'
+        + '</div>';
+}
+
+
 // Une phrase de résumé selon ta précision et tes coups marquants
 function phraseResume(partie) {
     const analyse = donnees.analyse;
@@ -1312,6 +1352,7 @@ function contenuVariante(partie) {
                 + bulleCoach('bravo', '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
                     + '<span class="bulle-titre">Bien joué ! <b>' + echapper(coup.san) + '</b> ' + info.phrase + '.</span></div>'
                     + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>', info.couleur)
+                + boiteProchainCoup(coup, partie)
                 + '<div class="actions-coach"><button class="bouton-action bouton-action-fort" data-action="continuer">Continuer le bilan →</button></div>';
         }
         return bandeau
@@ -1335,7 +1376,8 @@ function contenuVariante(partie) {
             + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span></div>'
             + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>'
             + meilleur
-            + '<p class="bulle-qui">' + qui + '</p>', info.couleur);
+            + '<p class="bulle-qui">' + qui + '</p>', info.couleur)
+        + boiteProchainCoup(coup, partie);
 }
 
 
@@ -1383,6 +1425,14 @@ function faireAction(action) {
         variante.coups = [];
         variante.index = 0;
         jouerCoupUci(meilleurUci);
+        return;
+    }
+
+    if (action === 'jouer-prochain') {
+        const coup = coupAffiche();
+        if (coup && coup.prochain) {
+            jouerCoupUci(coup.prochain.uci);
+        }
         return;
     }
 

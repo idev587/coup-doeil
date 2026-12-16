@@ -77,6 +77,11 @@ function piecesDuFen(fen) {
 }
 
 
+// Les couleurs des flèches
+export const COULEUR_FLECHE_MEILLEUR = '#2fd6a3';
+export const COULEUR_FLECHE_PROCHAIN = '#ffc53d';
+
+
 // Une flèche en forme de polygone (coordonnées de 0 à 800)
 function dessinerFleche(de, a, orientation, couleur) {
     const p1 = positionCase(de, orientation);
@@ -106,7 +111,7 @@ function dessinerFleche(de, a, orientation, couleur) {
         debut + ',' + corps
     ].join(' ');
 
-    return '<polygon points="' + points + '" fill="' + couleur + '" opacity="0.92" stroke="rgba(0,0,0,0.35)" stroke-width="3" stroke-linejoin="round" '
+    return '<polygon class="fleche" points="' + points + '" fill="' + couleur + '" opacity="0.92" stroke="rgba(0,0,0,0.3)" stroke-width="3" stroke-linejoin="round" filter="url(#ombre-fleche)" '
         + 'transform="translate(' + x1 + ',' + y1 + ') rotate(' + angle + ')" />';
 }
 
@@ -115,6 +120,7 @@ function dessinerFleche(de, a, orientation, couleur) {
 //   fen, orientation,
 //   de, a, categorie       -> le dernier coup joué
 //   fleche: { de, a }      -> la flèche verte du meilleur coup
+//   flecheProchain: { de, a } -> la flèche jaune du prochain meilleur coup
 //   selection              -> la case choisie (ex. "e2")
 //   cibles: [{ nomCase, prise }]  -> les coups possibles de la pièce choisie
 //   animer: { de, a }      -> fait glisser la pièce de "de" vers "a"
@@ -205,11 +211,24 @@ export function dessinerEchiquier(conteneur, options) {
         }
     }
 
-    // 6) La flèche du meilleur coup
+    // 6) Les flèches
+    //    - bleue-verte : le meilleur coup qu'on aurait pu jouer
+    //    - jaune       : le prochain meilleur coup (mode variante)
+    const fleches = [];
+    if (options.flecheProchain && options.flecheProchain.de && options.flecheProchain.a) {
+        fleches.push({ de: options.flecheProchain.de, a: options.flecheProchain.a, couleur: COULEUR_FLECHE_PROCHAIN });
+    }
     if (options.fleche && options.fleche.de && options.fleche.a) {
+        fleches.push({ de: options.fleche.de, a: options.fleche.a, couleur: COULEUR_FLECHE_MEILLEUR });
+    }
+    if (fleches.length > 0) {
         html = html + '<svg class="fleches" viewBox="0 0 800 800">'
-            + dessinerFleche(options.fleche.de, options.fleche.a, orientation, '#2fd6a3')
-            + '</svg>';
+            + '<defs><filter id="ombre-fleche" x="-20%" y="-20%" width="140%" height="140%">'
+            + '<feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity="0.35"/></filter></defs>';
+        for (let i = 0; i < fleches.length; i++) {
+            html = html + dessinerFleche(fleches[i].de, fleches[i].a, orientation, fleches[i].couleur);
+        }
+        html = html + '</svg>';
     }
 
     // 7) La pastille de la catégorie sur la case d'arrivée

@@ -25,6 +25,7 @@ export const etat = {
 
     file: [],               // ids des parties qui attendent l'analyse
     enCours: null,          // id de la partie en cours d'analyse
+    lot: null,              // « Tout analyser » : { total } pendant que ça tourne
     progression: 0,         // 0 à 1
     erreursAnalyse: {},     // id -> message
 

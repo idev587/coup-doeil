@@ -3246,3 +3246,608 @@ h1, h2, h3 {
         gap: 9px;
     }
 }
+
+
+/* =============================================================
+   Version 8 — rendu modernisé
+   (fond, cartes, échiquier, barre d'évaluation, joueurs,
+    panneau, boutons, flèche jaune, « Tout analyser »)
+   ============================================================= */
+
+/* --- Le fond : lueurs plus vivantes + une fine grille --- */
+.lueurs {
+    background:
+        radial-gradient(1000px 650px at 8% -12%, rgba(139, 123, 255, 0.22), transparent 62%),
+        radial-gradient(850px 560px at 98% -4%, rgba(34, 211, 238, 0.14), transparent 60%),
+        radial-gradient(900px 700px at 50% 120%, rgba(91, 141, 239, 0.10), transparent 60%),
+        linear-gradient(180deg, #1c1f29 0%, #171a21 100%);
+}
+
+.lueurs::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+
+/* --- L'en-tête : un trait en dégradé sous la barre --- */
+.entete {
+    background: rgba(22, 25, 32, 0.78);
+    border-bottom: 1px solid transparent;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+}
+
+.entete::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(139, 123, 255, 0.55), rgba(34, 211, 238, 0.45), transparent);
+    opacity: 0.7;
+}
+
+.menu a.actif,
+.menu a[aria-current] {
+    box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.35), 0 6px 18px -8px rgba(139, 123, 255, 0.6);
+}
+
+/* --- Les cartes : bordure en dégradé et reflet en haut --- */
+.carte-verre {
+    border: 1px solid transparent;
+    background:
+        linear-gradient(180deg, rgba(43, 47, 59, 0.92), rgba(35, 39, 49, 0.92)) padding-box,
+        linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 40%, rgba(139, 123, 255, 0.18)) border-box;
+    box-shadow: 0 24px 50px -28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.carte-partie {
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, border-color 0.2s;
+}
+
+.carte-partie:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 22px 40px -24px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(139, 123, 255, 0.35);
+}
+
+.tuile {
+    position: relative;
+    overflow: hidden;
+}
+
+.tuile::after {
+    content: '';
+    position: absolute;
+    right: -40px;
+    top: -40px;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(139, 123, 255, 0.11), transparent 70%);
+    pointer-events: none;
+}
+
+/* --- Les boutons principaux : dégradé qui brille au survol --- */
+.bouton-principal {
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 10px 24px -12px rgba(91, 141, 239, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+}
+
+.bouton-principal::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    transform: skewX(-20deg);
+    transition: left 0.6s ease;
+}
+
+.bouton-principal:hover::after {
+    left: 130%;
+}
+
+.bouton-principal:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 14px 30px -12px rgba(91, 141, 239, 1), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.bouton-principal:active,
+.bouton-action:active,
+.bouton-prochain:active,
+.controles button:active {
+    transform: scale(0.97);
+}
+
+
+/* =============================================================
+   L'échiquier : un vrai « socle »
+   ============================================================= */
+.plateau-cadre {
+    padding: 0;
+}
+
+.plateau-cadre::before {
+    content: '';
+    position: absolute;
+    inset: -14px;
+    border-radius: 22px;
+    background: radial-gradient(60% 55% at 50% 55%, rgba(139, 123, 255, 0.22), transparent 70%);
+    filter: blur(14px);
+    z-index: -1;
+    pointer-events: none;
+}
+
+.plateau {
+    border-radius: 12px;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.10),
+        0 0 0 5px rgba(255, 255, 255, 0.035),
+        0 34px 70px -26px rgba(0, 0, 0, 0.85),
+        0 12px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* Un léger relief sur chaque case */
+.case-claire,
+.case-foncee {
+    background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.045));
+}
+
+/* Le dernier coup : couleur + petite lueur à l'intérieur */
+.surbrillance {
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.16), inset 0 0 18px rgba(255, 255, 255, 0.10);
+}
+
+/* La case choisie et les coups possibles plus nets */
+.case-choisie {
+    box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.55);
+}
+
+.cible::after {
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06);
+}
+
+/* Les pièces : ombre plus douce, et elles grossissent un peu quand on les prend */
+.piece {
+    filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.32));
+    transition: filter 0.15s;
+}
+
+.plateau:not(.vide) .piece:hover {
+    filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.38)) brightness(1.04);
+}
+
+/* Les flèches apparaissent en douceur */
+.fleches .fleche {
+    animation: flecheEntree 0.35s ease-out both;
+}
+
+@keyframes flecheEntree {
+    from { opacity: 0; }
+    to { opacity: 0.92; }
+}
+
+/* La pastille de catégorie « saute » en arrivant */
+.pastille-plateau {
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+}
+
+
+/* =============================================================
+   La barre d'évaluation : une pilule avec un trait au milieu
+   ============================================================= */
+.barre-eval {
+    width: 26px;
+    border-radius: 13px;
+    background: linear-gradient(180deg, #2b3040, #222632);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 30px -18px rgba(0, 0, 0, 0.8);
+}
+
+.barre-eval::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: rgba(139, 123, 255, 0.75);
+    box-shadow: 0 0 8px rgba(139, 123, 255, 0.8);
+    pointer-events: none;
+}
+
+.barre-eval-blanc {
+    background: linear-gradient(180deg, #ffffff, #e3e8f2);
+    box-shadow: 0 -2px 10px rgba(255, 255, 255, 0.25);
+}
+
+.barre-eval-texte {
+    font-size: 10.5px;
+    font-weight: 900;
+}
+
+
+/* =============================================================
+   Les joueurs au-dessus et en dessous de l'échiquier
+   ============================================================= */
+.avatar-joueur {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 900;
+    margin-left: -36px;
+    margin-right: 2px;
+    box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+    transition: box-shadow 0.25s;
+}
+
+.avatar-w {
+    background: linear-gradient(145deg, #ffffff, #d9dee9);
+    color: #1b2130;
+}
+
+.avatar-b {
+    background: linear-gradient(145deg, #3c4253, #20242f);
+    color: #f4f6fb;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+}
+
+.avatar-joueur.a-le-trait {
+    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.85), 0 0 16px rgba(34, 211, 238, 0.45);
+}
+
+.joueur {
+    padding-left: 38px;
+}
+
+.joueur .elo {
+    color: var(--texte-3);
+    font-weight: 600;
+}
+
+.horloge {
+    font-variant-numeric: tabular-nums;
+    border-radius: 10px;
+    background: rgba(50, 55, 68, 0.9);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.horloge-active {
+    background: linear-gradient(180deg, #ffffff, #e6eaf2);
+    box-shadow: 0 8px 20px -10px rgba(255, 255, 255, 0.6);
+}
+
+
+/* =============================================================
+   Le panneau de droite
+   ============================================================= */
+.panneau-bilan {
+    border: 1px solid transparent;
+    background:
+        linear-gradient(180deg, rgba(46, 51, 64, 0.96) 0%, rgba(35, 39, 49, 0.96) 100%) padding-box,
+        linear-gradient(165deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.04) 35%, rgba(139, 123, 255, 0.28)) border-box;
+    box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.panneau-bilan::before {
+    content: '';
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--degrade);
+    opacity: 0.85;
+    pointer-events: none;
+}
+
+/* Les onglets : l'onglet choisi a un petit trait en dégradé */
+.onglets-partie button.actif,
+.onglet-partie.actif,
+[data-onglet-partie].actif {
+    box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.7), inset 0 -2px 0 rgba(139, 123, 255, 0.9);
+}
+
+/* La bulle du hibou : une ombre douce */
+.bulle {
+    box-shadow: 0 18px 36px -20px rgba(0, 0, 0, 0.8), 0 2px 0 rgba(255, 255, 255, 0.5) inset;
+}
+
+/* Les boutons de navigation sous l'échiquier / dans le panneau */
+.controles button {
+    transition: transform 0.12s, background 0.2s, box-shadow 0.2s;
+}
+
+.controles button:hover:not(:disabled) {
+    box-shadow: 0 0 0 1px rgba(139, 123, 255, 0.45), 0 10px 22px -12px rgba(139, 123, 255, 0.8);
+}
+
+
+/* =============================================================
+   Mode variante : le prochain meilleur coup (flèche jaune)
+   ============================================================= */
+.coach-prochain {
+    margin: 0 0 14px 72px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(255, 197, 61, 0.16), rgba(255, 197, 61, 0.05));
+    border: 1px solid rgba(255, 197, 61, 0.4);
+    color: #ffe2a0;
+    font-size: 14px;
+    animation: bulleEntree 0.3s ease-out;
+}
+
+.coach-prochain-tete {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    line-height: 1.35;
+}
+
+.coach-prochain b {
+    color: #ffffff;
+    font-size: 15px;
+}
+
+.qui-prochain {
+    color: rgba(255, 226, 160, 0.75);
+    font-weight: 600;
+}
+
+.coach-prochain .coach-suite {
+    margin: 6px 0 0 28px;
+    color: rgba(255, 226, 160, 0.7);
+}
+
+.fleche-jaune {
+    position: relative;
+    width: 18px;
+    height: 4px;
+    flex-shrink: 0;
+    margin-right: 5px;
+    border-radius: 2px;
+    background: #ffc53d;
+}
+
+.fleche-jaune::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: -4px;
+    border-left: 7px solid #ffc53d;
+    border-top: 6px solid transparent;
+    border-bottom: 6px solid transparent;
+}
+
+.bouton-prochain {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0 0 28px;
+    padding: 7px 14px 7px 9px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffd166, #ffbb29);
+    color: #2a1d00;
+    font-size: 13.5px;
+    font-weight: 800;
+    box-shadow: 0 10px 22px -12px rgba(255, 197, 61, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    transition: transform 0.12s, filter 0.2s;
+}
+
+.bouton-prochain:hover {
+    filter: brightness(1.06);
+}
+
+.bouton-prochain .icone {
+    width: 16px;
+    height: 16px;
+}
+
+/* Téléphone : la puce jaune dans la petite bulle au-dessus de l'échiquier */
+.puce-prochain {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #fff3d1;
+    color: #7a5200;
+    font-size: 12.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.puce-prochain + .coach-mini-fleche {
+    margin-left: 6px;
+}
+
+.point-jaune {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffc53d;
+    box-shadow: 0 0 0 2px rgba(255, 197, 61, 0.3);
+}
+
+@media (max-width: 720px) {
+    .coach-prochain {
+        margin-left: 56px;
+    }
+
+    .coach-prochain .coach-suite,
+    .bouton-prochain {
+        margin-left: 0;
+    }
+}
+
+
+/* =============================================================
+   Accueil : le bandeau « Tout analyser »
+   ============================================================= */
+.bandeau-lot {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 0 0 14px;
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+}
+
+.bandeau-lot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(500px 120px at 0% 50%, rgba(139, 123, 255, 0.16), transparent 70%);
+    pointer-events: none;
+}
+
+.lot-icone {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 13px;
+    background: rgba(139, 123, 255, 0.16);
+    color: #c4bcff;
+    position: relative;
+}
+
+.lot-icone-eclair {
+    background: var(--degrade);
+    color: #ffffff;
+    box-shadow: 0 10px 24px -12px rgba(91, 141, 239, 1);
+}
+
+.lot-icone-ok {
+    background: rgba(61, 220, 151, 0.16);
+    color: var(--vert);
+}
+
+.lot-infos {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    position: relative;
+}
+
+.lot-infos b {
+    font-size: 15.5px;
+}
+
+.lot-infos span {
+    color: var(--texte-3);
+    font-size: 13.5px;
+}
+
+.bouton-lot {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+}
+
+.lot-barre {
+    display: block;
+    height: 7px;
+    margin-top: 8px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.lot-barre-remplie {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--degrade);
+    background-size: 200% 100%;
+    animation: barreBrille 2.2s linear infinite;
+    transition: width 0.5s ease;
+}
+
+@keyframes barreBrille {
+    from { background-position: 200% 0; }
+    to { background-position: 0% 0; }
+}
+
+.bandeau-lot.fini {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.bandeau-lot.fini .lot-icone {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+}
+
+@media (max-width: 720px) {
+    .bandeau-lot {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .bandeau-lot .bouton-lot {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+
+/* =============================================================
+   Ordinateur : l'échiquier un peu plus grand
+   (on gagne de la place en haut et en bas)
+   ============================================================= */
+@media (min-width: 1021px) {
+    .page-partie {
+        --taille-plateau: max(400px, min(980px, calc(100vh - 156px), calc(100vw - 560px)));
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    .page-partie .joueur {
+        min-height: 40px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    .panneau-bilan {
+        height: calc(var(--taille-plateau) + 80px);
+        top: 72px;
+    }
+
+    .page-partie .colonne-plateau {
+        top: 72px;
+    }
+}
+
+/* Téléphone : le panneau sert de repère pour son petit trait en dégradé */
+@media (max-width: 1020px) {
+    .panneau-bilan {
+        position: relative;
+    }
+}

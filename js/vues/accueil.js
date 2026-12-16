@@ -5,8 +5,8 @@
 // =============================================================
 
 import { etat, NOMS_CADENCES, moiEtAdversaire, estAnalysable, echapper } from '../etat.js';
-import { estAnalysee, ajouterALaFile } from '../file-analyse.js';
-import { iconeCadence } from '../icones.js';
+import { estAnalysee, ajouterALaFile, toutAnalyser, arreterLot, nombreRestant, partiesNonAnalysees } from '../file-analyse.js';
+import { iconeCadence, ICONES } from '../icones.js';
 import { iconeCategorie } from '../categories.js';
 import { decouperOuverture } from '../ouvertures-fr.js';
 
@@ -29,6 +29,11 @@ export function mettreAJour(type) {
             const pourcentage = Math.round(etat.progression * 100);
             element.querySelector('.mini-barre-remplie').style.width = pourcentage + '%';
             element.querySelector('.mini-texte').textContent = 'Analyse… ' + pourcentage + ' %';
+        }
+        // La grande barre de « Tout analyser »
+        const lot = conteneur.querySelector('[data-lot]');
+        if (lot && etat.lot) {
+            lot.style.width = (avancementLot() * 100).toFixed(1) + '%';
         }
         return;
     }
@@ -193,6 +198,82 @@ function blocChiffres() {
 }
 
 
+// « Tout analyser » : 0 à 1 (les parties finies + la partie en cours)
+function avancementLot() {
+    if (!etat.lot) {
+        return 0;
+    }
+    const restant = nombreRestant();
+    const total = Math.max(etat.lot.total, restant, 1);
+    let faites = total - restant;
+    if (etat.enCours !== null) {
+        faites = faites + etat.progression;
+    }
+    return Math.min(1, faites / total);
+}
+
+
+// Environ combien de temps pour analyser N parties (selon la profondeur)
+function dureeEstimee(nombre) {
+    let secondes = 20;
+    if (etat.reglages.profondeur >= 22) {
+        secondes = 150;
+    } else if (etat.reglages.profondeur >= 18) {
+        secondes = 60;
+    }
+    const minutes = Math.max(1, Math.round((nombre * secondes) / 60));
+    return '≈ ' + minutes + ' min';
+}
+
+
+// Le bandeau « Tout analyser »
+function blocToutAnalyser() {
+    if (etat.parties.length === 0) {
+        return '';
+    }
+
+    // a) Ça tourne
+    if (etat.lot) {
+        const restant = nombreRestant();
+        const total = Math.max(etat.lot.total, restant);
+        const faites = total - restant;
+        return '<section class="bandeau-lot carte-verre en-cours">'
+            + '<div class="lot-icone"><span class="rond-chargement"></span></div>'
+            + '<div class="lot-infos">'
+            + '<b>Analyse de tes parties…</b>'
+            + '<span>' + faites + ' / ' + total + ' terminées · ' + dureeEstimee(restant) + ' restantes</span>'
+            + '<span class="lot-barre"><span class="lot-barre-remplie" data-lot style="width:' + (avancementLot() * 100).toFixed(1) + '%"></span></span>'
+            + '</div>'
+            + '<button class="bouton-fantome bouton-lot" id="arreter-lot">Arrêter</button>'
+            + '</section>';
+    }
+
+    // b) Il reste des parties à analyser
+    const aFaire = partiesNonAnalysees(partiesFiltrees());
+    if (aFaire.length > 0) {
+        let texte = aFaire.length + ' parties pas encore analysées';
+        if (aFaire.length === 1) {
+            texte = '1 partie pas encore analysée';
+        }
+        return '<section class="bandeau-lot carte-verre">'
+            + '<div class="lot-icone lot-icone-eclair">' + ICONES.eclairGros + '</div>'
+            + '<div class="lot-infos">'
+            + '<b>' + texte + '</b>'
+            + '<span>' + dureeEstimee(aFaire.length) + ' · ça continue même si tu ouvres une partie</span>'
+            + '</div>'
+            + '<button class="bouton-principal bouton-lot" id="tout-analyser">' + ICONES.eclair + 'Tout analyser</button>'
+            + '</section>';
+    }
+
+    // c) Tout est fait
+    return '<section class="bandeau-lot carte-verre fini">'
+        + '<div class="lot-icone lot-icone-ok">' + ICONES.coche + '</div>'
+        + '<div class="lot-infos"><b>Toutes tes parties sont analysées</b>'
+        + '<span>Charge des parties plus anciennes en bas de la liste pour en avoir plus.</span></div>'
+        + '</section>';
+}
+
+
 function blocFiltres() {
     const choix = [
         { cle: 'toutes', nom: 'Toutes' },
@@ -353,6 +434,7 @@ function dessiner() {
         html = blocProfil()
             + blocChiffres()
             + '<div class="titre-section"><h2>Tes parties</h2>' + blocFiltres() + '</div>'
+            + blocToutAnalyser()
             + blocListe();
     }
 
@@ -390,6 +472,20 @@ function brancherClics() {
             evenement.preventDefault();
             evenement.stopPropagation();
             ajouterALaFile(boutons[i].getAttribute('data-analyser'), true);
+        });
+    }
+
+    const tout = conteneur.querySelector('#tout-analyser');
+    if (tout) {
+        tout.addEventListener('click', function () {
+            toutAnalyser(partiesFiltrees());
+        });
+    }
+
+    const arreter = conteneur.querySelector('#arreter-lot');
+    if (arreter) {
+        arreter.addEventListener('click', function () {
+            arreterLot();
         });
     }
 

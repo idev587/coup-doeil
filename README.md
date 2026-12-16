@@ -9,8 +9,10 @@ Le bilan de tes parties **chess.com**, analysées **gratuitement** par **Stockfi
 ## Ce que ça fait
 
 - **Analyse automatique** : à chaque visite, tes nouvelles parties sont analysées toutes seules
+- **Tout analyser** : un bouton sur l'accueil met toutes tes parties chargées dans la file d'analyse (avec la progression et un bouton Arrêter)
 - **Coups classés** avec les mêmes noms que chess.com : Brillant, Excellent, Meilleur, Très bien, Bon, Théorique, Imprécision, Erreur, Occasion ratée, Gaffe
 - **Un coach hibou** qui explique chaque coup dans une bulle, avec les boutons **Meilleur coup** et **Réessayer** (trouve toi-même un meilleur coup)
+- **Mode variante** : bouge les pièces toi-même. La flèche bleue-verte montre ce que tu aurais dû jouer, la **flèche jaune** montre le prochain meilleur coup (pour l'adversaire, puis pour toi…), avec un bouton pour le jouer
 - **Sons** des coups (pièce posée, prise, échec, roque, mat) fabriqués par le navigateur, et petites animations (pièce mangée, éclat sur les coups brillants)
 - **Précision en %** pour toi et ton adversaire, calibrée sur 115 vraies parties chess.com (environ 4-5 points d'écart en moyenne avec la précision officielle de chess.com). Si tu as fait le bilan sur chess.com, sa précision est affichée à côté.
 - **Explication simple** pour chaque coup (« ta tour en a1 peut être prise… »)

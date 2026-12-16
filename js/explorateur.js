@@ -8,6 +8,7 @@
 //  l'analyse des parties qui tourne peut-être en même temps.
 // =============================================================
 
+import { Chess } from '../vendor/chess.js';
 import { Moteur } from './moteur.js';
 import { evaluerPosition, classerCoup } from './analyse.js';
 import { chercherPosition } from './livre.js';
@@ -42,6 +43,52 @@ export function evaluerSeule(fen, quandFini) {
     }).catch(function (erreur) {
         console.error(erreur);
     });
+}
+
+
+// Le meilleur coup dans une position déjà évaluée par Stockfish
+// Renvoie { uci, san, de, a, couleur, suite } ou null (mat, pat...)
+function prochainCoup(fen, evaluation) {
+    if (!evaluation || !evaluation.lignes || evaluation.lignes.length === 0) {
+        return null;
+    }
+    const pv = evaluation.lignes[0].pv;
+    if (!pv || pv.length === 0) {
+        return null;
+    }
+
+    const jeu = new Chess(fen);
+    const couleur = jeu.turn();
+    let premier = null;
+    const suite = [];
+
+    // On traduit les premiers coups de la suite en notation normale (Nf3...)
+    for (let i = 0; i < pv.length && i < 5; i++) {
+        const uci = pv[i];
+        let m = null;
+        try {
+            m = jeu.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4, 5) || undefined });
+        } catch (erreur) {
+            break;
+        }
+        if (i === 0) {
+            premier = m;
+        } else {
+            suite.push(m.san);
+        }
+    }
+
+    if (premier === null) {
+        return null;
+    }
+    return {
+        uci: pv[0],
+        san: premier.san,
+        de: premier.from,
+        a: premier.to,
+        couleur: couleur,
+        suite: suite
+    };
 }
 
 
@@ -84,6 +131,11 @@ export function analyserCoupEssaye(coup, precedent, encoreUtile, quandFini) {
         for (const cle in resultat) {
             coup[cle] = resultat[cle];
         }
+
+        // Le prochain meilleur coup (la flèche jaune) :
+        // ce que le camp qui a le trait devrait jouer maintenant
+        coup.prochain = prochainCoup(coup.fenApres, apres);
+
         coup.enCours = false;
         quandFini(coup);
 
