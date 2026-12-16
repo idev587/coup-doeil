@@ -5,15 +5,17 @@
 //                                    par variante, est-ce que tu as bien
 //                                    appliqué la théorie ? (+ tes parties)
 //    #/ouvertures/catalogue       -> les ouvertures conseillées
-//    #/ouvertures/catalogue/<id>  -> une fiche : les lignes à apprendre
-//                                    sur l'échiquier + l'entraînement
+//                                    + quoi jouer avec les Noirs
+//    #/ouvertures/catalogue/<id>  -> une fiche : TOUTES les variantes
+//                                    (avec leurs noms), et l'entraînement
+//                                    sur la variante que tu choisis
 // =============================================================
 
 import { Chess } from '../../vendor/chess.js';
 import { etat, echapper } from '../etat.js';
 import { decouperOuverture, traduireVariante } from '../ouvertures-fr.js';
 import { couleurPrecision, formaterDate } from './accueil.js';
-import { CATALOGUE, trouverDansCatalogue, catalogueDeLaFamille } from '../catalogue.js';
+import { CATALOGUE, GUIDE_NOIRS, trouverDansCatalogue, catalogueDeLaFamille } from '../catalogue.js';
 import { analyserOuverture, ecrireLigne } from '../analyse-ouvertures.js';
 import { dessinerEchiquier, caseSousLePoint, imagePiece } from '../echiquier.js';
 import { jouerSon, sonDuCoup } from '../sons.js';
@@ -21,6 +23,9 @@ import { iconeCategorie, CATEGORIES } from '../categories.js';
 import { ICONES } from '../icones.js';
 import { lireReglage, ecrireReglage } from '../stockage.js';
 
+
+// Une variante est « maîtrisée » après 3 parties de suite sans erreur
+const SERIE_POUR_MAITRISER = 3;
 
 let conteneur = null;
 let page = 'mes';               // 'mes', 'catalogue' ou 'fiche'
@@ -33,9 +38,13 @@ let varianteOuverte = null;     // la variante dont on montre les parties
 
 // --- La fiche d'une ouverture ---
 let fiche = null;               // l'ouverture du catalogue
+let lignes = [];                // toutes ses variantes (les essentielles + celles de lichess)
+let chargementLignes = false;
+let ligne = null;               // la variante choisie
 let mode = 'apprendre';         // 'apprendre' ou 'entrainement'
-let indexLigne = 0;             // la variante choisie
-let indexCoup = 0;              // le coup affiché dans la variante
+let indexCoup = 0;              // le coup affiché (mode apprendre)
+let recherche = '';             // le texte de la recherche
+const groupesOuverts = {};      // les groupes de variantes ouverts
 let selection = null;           // la pièce choisie (entraînement)
 let glisse = null;              // la pièce qu'on fait glisser
 let entrainement = null;        // l'état de l'entraînement
@@ -52,11 +61,7 @@ export function afficher(nouveauConteneur, parametre, parametre2) {
         if (trouvee) {
             page = 'fiche';
             if (fiche !== trouvee) {
-                fiche = trouvee;
-                mode = 'apprendre';
-                indexLigne = 0;
-                indexCoup = debutDeLigne(0);
-                entrainement = null;
+                ouvrirFiche(trouvee);
             }
         } else {
             page = 'catalogue';
@@ -69,7 +74,10 @@ export function afficher(nouveauConteneur, parametre, parametre2) {
 
     if (!ecouteClavier) {
         ecouteClavier = function (evenement) {
-            if (page !== 'fiche' || mode !== 'apprendre') {
+            if (page !== 'fiche' || mode !== 'apprendre' || !ligne) {
+                return;
+            }
+            if (evenement.target && evenement.target.tagName === 'INPUT') {
                 return;
             }
             if (evenement.key === 'ArrowRight') {
@@ -515,45 +523,53 @@ function brancherMesOuvertures() {
 //  2) LE CATALOGUE
 // =============================================================
 
-// Ce que tu as déjà réussi à l'entraînement (noms des variantes)
-function variantesReussies(id) {
-    return lireReglage('entrainement-' + id, []);
+// Ta progression sur une ouverture : { cle de variante: { serie, reussites } }
+function lireMaitrise(id) {
+    return lireReglage('maitrise-' + id, {});
+}
+
+
+function estMaitrisee(maitrise, cle) {
+    return maitrise[cle] && maitrise[cle].serie >= SERIE_POUR_MAITRISER;
+}
+
+
+function nombreMaitrisees(id) {
+    const maitrise = lireMaitrise(id);
+    let n = 0;
+    for (const cle in maitrise) {
+        if (maitrise[cle].serie >= SERIE_POUR_MAITRISER) {
+            n++;
+        }
+    }
+    return n;
 }
 
 
 // Tes stats sur les parties qui correspondent à une ouverture du catalogue
 function tesStats(ouverture) {
     const s = nouvellesStats(ouverture.nom);
+    const premiers = ouverture.variantes[0].coups.split(' ').slice(0, 2);
+    const debut = '1.' + premiers[0] + ' ' + premiers[1];
     for (let i = 0; i < etat.parties.length; i++) {
         const partie = etat.parties[i];
         if (partie.couleur !== ouverture.couleur || partie.regles !== 'chess' || !partie.pgn) {
             continue;
         }
         const info = analyserOuverture(partie);
-        if (ouverture.familles.indexOf(info.famille) !== -1 && commenceComme(partie, ouverture)) {
-            ajouterAuxStats(s, partie, info);
+        if (ouverture.familles.indexOf(info.famille) === -1) {
+            continue;
         }
+        if (info.ligne && info.ligne.length >= debut.length && info.ligne.indexOf(debut) !== 0) {
+            continue;
+        }
+        ajouterAuxStats(s, partie, info);
     }
     return s;
 }
 
 
-// La partie commence-t-elle par les premiers coups de cette ouverture ?
-// (ex. pour l'italienne : 1.e4 e5 ; pour la sicilienne 2.c3 : 1.e4 c5)
-function commenceComme(partie, ouverture) {
-    const premiers = ouverture.variantes[0].coups.split(' ').slice(0, 2);
-    const info = analyserOuverture(partie);
-    // La ligne de la variante (ex. "1.e4 e6 2.Nf3") commence par les 2 premiers coups ?
-    const debut = '1.' + premiers[0] + ' ' + premiers[1];
-    if (info.ligne && info.ligne.length >= debut.length) {
-        return info.ligne.indexOf(debut) === 0;
-    }
-    return true;
-}
-
-
 function carteCatalogue(o) {
-    const reussies = variantesReussies(o.id);
     const s = tesStats(o);
     let stats = '<span class="discret">Jamais jouée dans tes parties chargées</span>';
     if (s.total > 0) {
@@ -561,53 +577,78 @@ function carteCatalogue(o) {
             + '<span>Score <b>' + score(s) + ' %</b></span>'
             + '<span>Théorie ' + texteTheorie(s) + '</span>';
     }
-
-    let pions = '';
-    for (let i = 0; i < o.variantes.length; i++) {
-        const fait = reussies.indexOf(o.variantes[i].nom) !== -1;
-        pions = pions + '<span class="point-progres' + (fait ? ' fait' : '') + '"></span>';
-    }
+    const maitrisees = nombreMaitrisees(o.id);
 
     return '<a class="carte-catalogue carte-verre" href="#/ouvertures/catalogue/' + o.id + '">'
         + '<div class="cc-tete"><span class="pion-' + (o.couleur === 'w' ? 'blanc' : 'noir') + '"></span>'
         + '<b>' + echapper(o.nom) + '</b><span class="etiquette-style">' + echapper(o.style) + '</span></div>'
+        + '<div class="cc-coups">' + echapper(texteCoups(o.base.split(' '), 0, o.base.split(' ').length)) + '</div>'
         + '<p class="cc-resume">' + echapper(o.resume) + '</p>'
         + '<div class="cc-stats">' + stats + '</div>'
-        + '<div class="cc-pied"><span class="cc-progres">' + pions + '<span>' + reussies.length + ' / ' + o.variantes.length + ' variantes réussies</span></span>'
+        + '<div class="cc-pied"><span class="cc-progres">' + ICONES.coche + '<b>' + maitrisees + '</b> variante' + (maitrisees > 1 ? 's' : '') + ' maîtrisée' + (maitrisees > 1 ? 's' : '') + '</span>'
         + '<span class="cc-ouvrir">Ouvrir ' + ICONES.suivant + '</span></div>'
         + '</a>';
 }
 
 
-function dessinerCatalogue() {
-    const groupes = [
-        { titre: 'Avec les Noirs, contre 1.e4', filtre: function (o) { return o.couleur === 'b' && o.contre === '1.e4'; } },
-        { titre: 'Avec les Noirs, contre 1.d4', filtre: function (o) { return o.couleur === 'b' && o.contre === '1.d4'; } },
-        { titre: 'Avec les Blancs', filtre: function (o) { return o.couleur === 'w'; } }
-    ];
-
-    let html = '';
-    for (let g = 0; g < groupes.length; g++) {
-        let cartes = '';
-        for (let i = 0; i < CATALOGUE.length; i++) {
-            if (groupes[g].filtre(CATALOGUE[i])) {
-                cartes = cartes + carteCatalogue(CATALOGUE[i]);
-            }
+function grilleDe(filtre) {
+    let cartes = '';
+    for (let i = 0; i < CATALOGUE.length; i++) {
+        if (filtre(CATALOGUE[i])) {
+            cartes = cartes + carteCatalogue(CATALOGUE[i]);
         }
-        html = html + '<h2 class="titre-section-simple">' + groupes[g].titre + '</h2><div class="grille-catalogue">' + cartes + '</div>';
     }
+    return '<div class="grille-catalogue">' + cartes + '</div>';
+}
 
+
+// Le guide : avec les Noirs, quoi jouer contre chaque ouverture des Blancs
+function blocGuideNoirs() {
+    let lignesGuide = '';
+    for (let i = 0; i < GUIDE_NOIRS.length; i++) {
+        const g = GUIDE_NOIRS[i];
+        lignesGuide = lignesGuide + '<div class="ligne-guide">'
+            + '<div class="lg-blancs"><span class="pion-blanc"></span><span><b>' + echapper(g.blancs) + '</b><span class="lg-coups">' + echapper(g.coups) + '</span></span></div>'
+            + '<div class="lg-fleche">' + ICONES.suivant + '</div>'
+            + '<div class="lg-toi"><span class="pion-noir"></span><span><b>' + echapper(g.toi) + '</b><span class="lg-coups">' + echapper(g.tesCoups) + '</span></span></div>'
+            + '<div class="lg-pourquoi">' + echapper(g.pourquoi) + '<span class="lg-autre">Autre bon choix : ' + echapper(g.autre) + '</span></div>'
+            + '<div class="lg-lien">' + (g.fiche ? '<a class="lien-apprendre gros" href="#/ouvertures/catalogue/' + g.fiche + '">' + ICONES.livre + 'Apprendre</a>' : '') + '</div>'
+            + '</div>';
+    }
+    return '<h2 class="titre-section-simple" id="guide-noirs">Avec les Noirs : quoi jouer contre chaque ouverture des Blancs</h2>'
+        + '<p class="intro-section">Avec les Noirs, c\'est l\'adversaire qui commence : il choisit son ouverture, et toi tu réponds. '
+        + 'Voici la meilleure réponse pour toi contre chaque ouverture blanche (pensée pour aller avec ta défense française : souvent les mêmes pions e6 et d5).</p>'
+        + '<div class="carte-verre guide-noirs">'
+        + '<div class="ligne-guide entete-guide"><div>Les Blancs jouent</div><div></div><div>Tu joues</div><div>Pourquoi</div><div></div></div>'
+        + lignesGuide
+        + '</div>';
+}
+
+
+function dessinerCatalogue() {
     conteneur.innerHTML = '<div class="page page-ouvertures">'
         + ongletsPage()
         + '<div class="entete-page"><div><div class="surtitre">Apprendre</div><h1>Catalogue d\'ouvertures</h1>'
-        + '<p class="discret">Des ouvertures solides pour ton niveau. Chaque fiche montre quoi jouer selon le coup de l\'adversaire, et tu peux t\'entraîner.</p></div></div>'
+        + '<p class="discret">Des ouvertures solides pour ton niveau. Dans chaque fiche : toutes les variantes avec leur nom, et un entraînement variante par variante.</p></div></div>'
         + '<section class="carte-verre bloc-explication">'
         + '<div class="explication-icone">' + ICONES.livre + '</div>'
-        + '<div><b>Ouverture ou variante ?</b>'
-        + '<p>L\'<b>ouverture</b>, c\'est ton choix (ex. la défense française : 1.e4 e6). La <b>variante</b>, c\'est ce que l\'adversaire choisit ensuite '
-        + '(ex. s\'il joue 2.Nf3, c\'est la « variante du cavalier »). Pour chaque variante, il y a des coups théoriques à connaître.</p></div>'
+        + '<div class="explication-points">'
+        + '<p><b>Avec les Blancs</b>, tu choisis ton premier coup (1.e4 ou 1.d4). Les Noirs choisissent ensuite leur défense, et selon leur réponse, ton ouverture change de nom.</p>'
+        + '<p><b>Avec les Noirs</b>, l\'adversaire commence : tu choisis ta réponse (ta défense) contre son ouverture.</p>'
+        + '<p><b>Une variante</b>, c\'est une suite précise de coups dans une ouverture, avec son nom (ex. variante Winawer, variante d\'avance). Elle dépend des coups des deux joueurs.</p>'
+        + '</div>'
         + '</section>'
-        + html
+        + '<h2 class="titre-section-simple">Avec les Blancs · si tu commences par 1.e4</h2>'
+        + '<p class="intro-section">Les Noirs répondent 1...e5 → tu joues la <b>partie italienne</b>. Ils répondent 1...c5 (la sicilienne) → tu joues la <b>sicilienne Alapin</b>.</p>'
+        + grilleDe(function (o) { return o.couleur === 'w' && o.premier === '1.e4'; })
+        + '<h2 class="titre-section-simple">Avec les Blancs · si tu commences par 1.d4</h2>'
+        + '<p class="intro-section">Deux choix : le <b>système de Londres</b> (les mêmes coups contre tout) ou le <b>gambit dame</b> (plus classique).</p>'
+        + grilleDe(function (o) { return o.couleur === 'w' && o.premier === '1.d4'; })
+        + '<h2 class="titre-section-simple">Avec les Noirs · quand les Blancs jouent 1.e4</h2>'
+        + grilleDe(function (o) { return o.couleur === 'b' && o.contre === '1.e4'; })
+        + '<h2 class="titre-section-simple">Avec les Noirs · quand les Blancs jouent 1.d4</h2>'
+        + grilleDe(function (o) { return o.couleur === 'b' && o.contre === '1.d4'; })
+        + blocGuideNoirs()
         + '</div>';
 }
 
@@ -616,8 +657,177 @@ function dessinerCatalogue() {
 //  3) LA FICHE D'UNE OUVERTURE
 // =============================================================
 
-function coupsDeLaLigne(index) {
-    return fiche.variantes[index].coups.split(' ');
+// "French Defense: Winawer Variation, Poisoned Pawn" -> la famille en français + les morceaux
+function lireNom(nomEn) {
+    let familleEn = nomEn;
+    let reste = '';
+    const deuxPoints = nomEn.indexOf(':');
+    if (deuxPoints !== -1) {
+        familleEn = nomEn.slice(0, deuxPoints).trim();
+        reste = nomEn.slice(deuxPoints + 1).trim();
+    }
+    const parties = [];
+    if (reste) {
+        const morceaux = reste.split(',');
+        for (let i = 0; i < morceaux.length; i++) {
+            parties.push(morceaux[i].trim());
+        }
+    }
+    return { familleFr: decouperOuverture(familleEn).famille, parties: parties };
+}
+
+
+// Les essentielles (le catalogue) + toutes les variantes nommées (fichier data/variantes)
+function ouvrirFiche(nouvelle) {
+    fiche = nouvelle;
+    mode = 'apprendre';
+    entrainement = null;
+    recherche = '';
+    lignes = [];
+
+    // a) Les essentielles
+    for (let i = 0; i < fiche.variantes.length; i++) {
+        const v = fiche.variantes[i];
+        lignes.push({
+            cle: 'e:' + v.coups,
+            essentielle: true,
+            nomFr: v.nom,
+            nomEn: v.nomEn || '',
+            groupe: 'Les essentielles',
+            titre: v.nom,
+            coups: v.coups.split(' '),
+            theorie: v.coups.split(' ').length,
+            suite: 'catalogue',
+            si: v.si,
+            idee: v.idee
+        });
+    }
+    choisirLigne(lignes[0]);
+
+    // b) Toutes les variantes nommées
+    chargementLignes = true;
+    const pourQui = fiche;
+    fetch('data/variantes/' + fiche.id + '.json')
+        .then(function (reponse) {
+            return reponse.json();
+        })
+        .then(function (donnees) {
+            if (fiche !== pourQui) {
+                return;
+            }
+            ajouterLignes(donnees.lignes);
+            chargementLignes = false;
+            if (page === 'fiche') {
+                dessinerListeFiche();
+            }
+        })
+        .catch(function (erreur) {
+            console.error(erreur);
+            chargementLignes = false;
+            if (page === 'fiche') {
+                dessinerListeFiche();
+            }
+        });
+}
+
+
+function ajouterLignes(liste) {
+    const plusieursFamilles = fiche.familles.length > 1;
+    for (let i = 0; i < liste.length; i++) {
+        const l = liste[i];
+        const nom = lireNom(l.nom);
+
+        let groupe = 'Ligne de base';
+        let titre = 'Ligne de base';
+        if (nom.parties.length > 0) {
+            groupe = traduireVariante(nom.parties[0]);
+            titre = traduireVariante(nom.parties.join(', '));
+        }
+        if (plusieursFamilles) {
+            groupe = nom.familleFr + (nom.parties.length > 0 ? ' · ' + traduireVariante(nom.parties[0]) : '');
+            titre = nom.familleFr + (nom.parties.length > 0 ? ' · ' + traduireVariante(nom.parties.join(', ')) : '');
+        }
+
+        lignes.push({
+            // la clé : le nom + les coups de la variante (deux variantes peuvent avoir la même suite)
+            cle: l.nom + '|' + l.coups.split(' ').slice(0, l.theorie).join(' '),
+            essentielle: false,
+            nomFr: titre,
+            nomEn: l.nom,
+            groupe: groupe,
+            titre: titre,
+            sousTitre: nom.parties.length > 1 ? traduireVariante(nom.parties.slice(1).join(', ')) : '',
+            coups: l.coups.split(' '),
+            theorie: l.theorie,
+            suite: l.suite
+        });
+    }
+}
+
+
+// Où commencer à montrer une variante : juste avant le coup qui lui donne son nom
+function debutDeLigne(l) {
+    if (l.essentielle) {
+        const base = fiche.base.split(' ');
+        let commun = 0;
+        while (commun < base.length && commun < l.coups.length && l.coups[commun] === base[commun]) {
+            commun++;
+        }
+        return commun;
+    }
+    return Math.max(0, l.theorie - 1);
+}
+
+
+function choisirLigne(l) {
+    ligne = l;
+    indexCoup = debutDeLigne(l);
+    arreterMinuterie();
+    selection = null;
+    if (mode === 'entrainement') {
+        commencerEntrainement();
+    }
+}
+
+
+// "3.Nc3 Bb4" : les coups d'une ligne, avec les numéros
+function texteCoups(coups, debut, fin) {
+    let texte = '';
+    for (let i = debut; i < fin && i < coups.length; i++) {
+        if (i % 2 === 0) {
+            texte = texte + (i / 2 + 1) + '.' + coups[i] + ' ';
+        } else if (i === debut) {
+            texte = texte + (Math.floor(i / 2) + 1) + '...' + coups[i] + ' ';
+        } else {
+            texte = texte + coups[i] + ' ';
+        }
+    }
+    return texte.trim();
+}
+
+
+// Qui a choisi cette variante ? (le dernier coup qui lui donne son nom)
+function quiChoisit(l) {
+    const dernier = l.theorie - 1;
+    const couleurDuCoup = (dernier % 2 === 0) ? 'w' : 'b';
+    if (couleurDuCoup === fiche.couleur) {
+        return 'toi';
+    }
+    return 'adversaire';
+}
+
+
+function allerAuCoup(nouvelIndex) {
+    if (nouvelIndex < 0 || nouvelIndex > ligne.coups.length || nouvelIndex === indexCoup) {
+        return;
+    }
+    const avance = nouvelIndex === indexCoup + 1;
+    indexCoup = nouvelIndex;
+    if (avance) {
+        jouerSon(sonDuCoup(ligne.coups[indexCoup - 1]));
+    }
+    dessinerPlateauFiche(avance);
+    dessinerHautFiche();
 }
 
 
@@ -632,87 +842,17 @@ function positionApres(coups, combien) {
 }
 
 
-// Le coup où une variante quitte la ligne de base (on commence là)
-function debutDeLigne(index) {
-    const coups = coupsDeLaLigne(index);
-    const base = fiche.base.split(' ');
-    let commun = 0;
-    while (commun < base.length && commun < coups.length && coups[commun] === base[commun]) {
-        commun++;
-    }
-    return commun;
-}
-
-
-function allerAuCoup(nouvelIndex) {
-    const coups = coupsDeLaLigne(indexLigne);
-    if (nouvelIndex < 0 || nouvelIndex > coups.length || nouvelIndex === indexCoup) {
-        return;
-    }
-    const avance = nouvelIndex === indexCoup + 1;
-    indexCoup = nouvelIndex;
-    if (avance) {
-        jouerSon(sonDuCoup(coups[indexCoup - 1]));
-    }
-    dessinerPlateauFiche(avance);
-    dessinerPanneauFiche();
-}
-
-
-// --- L'arbre des coups (pour l'entraînement) ---
-// Pour un début de partie donné, les coups suivants possibles dans le catalogue
-function suitesPossibles(coupsJoues) {
-    const suites = [];
-    for (let i = 0; i < fiche.variantes.length; i++) {
-        const coups = coupsDeLaLigne(i);
-        if (coups.length <= coupsJoues.length) {
-            continue;
-        }
-        let pareil = true;
-        for (let k = 0; k < coupsJoues.length; k++) {
-            if (coups[k] !== coupsJoues[k]) {
-                pareil = false;
-                break;
-            }
-        }
-        if (pareil) {
-            suites.push({ san: coups[coupsJoues.length], ligne: i });
-        }
-    }
-    return suites;
-}
-
-
-// Les variantes encore possibles avec ces coups
-function variantesPossibles(coupsJoues) {
-    const liste = [];
-    for (let i = 0; i < fiche.variantes.length; i++) {
-        const coups = coupsDeLaLigne(i);
-        let pareil = coups.length >= coupsJoues.length;
-        for (let k = 0; k < coupsJoues.length && pareil; k++) {
-            if (coups[k] !== coupsJoues[k]) {
-                pareil = false;
-            }
-        }
-        if (pareil) {
-            liste.push(i);
-        }
-    }
-    return liste;
-}
-
-
+// --- L'entraînement sur UNE variante : l'adversaire joue toujours les mêmes coups ---
 function commencerEntrainement() {
     arreterMinuterie();
     selection = null;
     entrainement = {
-        coups: [],
+        index: 0,           // combien de coups sont joués
         message: null,      // { type: 'bon' | 'faux' | 'fini' | 'indice', texte }
-        attendu: null,      // le coup théorique quand tu t'es trompé
+        attendu: null,      // le bon coup à montrer (flèche jaune)
         erreurs: 0,
         fini: false
     };
-    // Avec les Noirs, l'adversaire commence
     if (fiche.couleur === 'b') {
         minuterie = setTimeout(jouerCoupAdverse, 500);
     }
@@ -720,47 +860,30 @@ function commencerEntrainement() {
 }
 
 
-// L'adversaire choisit une suite (de préférence une variante pas encore réussie)
 function jouerCoupAdverse() {
     minuterie = null;
     if (!entrainement || entrainement.fini) {
         return;
     }
-    const suites = suitesPossibles(entrainement.coups);
-    if (suites.length === 0) {
+    if (entrainement.index >= ligne.coups.length) {
         finirLigne();
         return;
     }
-
-    const reussies = variantesReussies(fiche.id);
-    const pasEncore = [];
-    for (let i = 0; i < suites.length; i++) {
-        if (reussies.indexOf(fiche.variantes[suites[i].ligne].nom) === -1) {
-            pasEncore.push(suites[i]);
-        }
-    }
-    let choix = suites;
-    if (pasEncore.length > 0) {
-        choix = pasEncore;
-    }
-    const suite = choix[Math.floor(Math.random() * choix.length)];
-
-    entrainement.coups.push(suite.san);
-    jouerSon(sonDuCoup(suite.san));
-
-    if (suitesPossibles(entrainement.coups).length === 0) {
+    const san = ligne.coups[entrainement.index];
+    entrainement.index++;
+    jouerSon(sonDuCoup(san));
+    if (entrainement.index >= ligne.coups.length) {
         finirLigne();
         return;
     }
     dessinerPlateauFiche(true);
-    dessinerPanneauFiche();
+    dessinerHautFiche();
 }
 
 
-// Tu viens de jouer un coup à l'entraînement
 function essayerCoup(de, a) {
-    const fen = positionApres(entrainement.coups, entrainement.coups.length).fen;
-    const jeu = new Chess(fen);
+    const pos = positionApres(ligne.coups, entrainement.index);
+    const jeu = new Chess(pos.fen);
     let m = null;
     try {
         m = jeu.move({ from: de, to: a, promotion: 'q' });
@@ -771,67 +894,81 @@ function essayerCoup(de, a) {
     }
     selection = null;
 
-    const suites = suitesPossibles(entrainement.coups);
-    let bon = false;
-    for (let i = 0; i < suites.length; i++) {
-        if (suites[i].san === m.san) {
-            bon = true;
-        }
-    }
-
-    if (!bon) {
-        // Pas le coup de la théorie : on ne le joue pas, on montre le bon
+    const attendu = ligne.coups[entrainement.index];
+    if (m.san !== attendu) {
         entrainement.erreurs++;
-        entrainement.attendu = suites.length > 0 ? suites[0].san : null;
+        entrainement.attendu = attendu;
         entrainement.message = {
             type: 'faux',
-            texte: '<b>' + echapper(m.san) + '</b> n\'est pas le coup de la théorie. Le bon coup : <b>' + echapper(entrainement.attendu || '?') + '</b> (flèche jaune). Essaie-le !'
+            texte: '<b>' + echapper(m.san) + '</b> n\'est pas le coup de cette variante. Le bon coup : <b>' + echapper(attendu) + '</b> (flèche jaune). Joue-le !'
         };
         jouerSon('erreur');
         dessinerPlateauFiche(false);
-        dessinerPanneauFiche();
+        dessinerHautFiche();
         return;
     }
 
-    entrainement.coups.push(m.san);
+    entrainement.index++;
     entrainement.attendu = null;
-    entrainement.message = { type: 'bon', texte: '<b>' + echapper(m.san) + '</b> : c\'est la théorie !' };
+    let texte = '<b>' + echapper(m.san) + '</b> : bien joué, c\'est la théorie !';
+    if (entrainement.index > ligne.theorie) {
+        texte = '<b>' + echapper(m.san) + '</b> : bien joué, c\'est la suite conseillée !';
+    }
+    entrainement.message = { type: 'bon', texte: texte };
     jouerSon(sonDuCoup(m.san));
 
-    if (suitesPossibles(entrainement.coups).length === 0) {
+    if (entrainement.index >= ligne.coups.length) {
         finirLigne();
         return;
     }
     dessinerPlateauFiche(true);
-    dessinerPanneauFiche();
-    minuterie = setTimeout(jouerCoupAdverse, 600);
+    dessinerHautFiche();
+    minuterie = setTimeout(jouerCoupAdverse, 550);
 }
 
 
 function finirLigne() {
-    const possibles = variantesPossibles(entrainement.coups);
-    let nom = '';
-    if (possibles.length > 0) {
-        nom = fiche.variantes[possibles[0]].nom;
-    }
     entrainement.fini = true;
+    const maitrise = lireMaitrise(fiche.id);
+    const avant = maitrise[ligne.cle] || { serie: 0, reussites: 0 };
 
-    // On retient la variante réussie (seulement sans erreur)
-    let texte = 'Ligne terminée : <b>' + echapper(nom) + '</b>.';
+    let texte = '';
     if (entrainement.erreurs === 0) {
-        const reussies = variantesReussies(fiche.id);
-        if (nom && reussies.indexOf(nom) === -1) {
-            reussies.push(nom);
-            ecrireReglage('entrainement-' + fiche.id, reussies);
+        avant.serie++;
+        avant.reussites++;
+        if (avant.serie >= SERIE_POUR_MAITRISER) {
+            texte = 'Parfait, aucune erreur ! <b>Variante maîtrisée</b> (' + avant.serie + ' fois de suite sans faute).';
+        } else {
+            texte = 'Parfait, aucune erreur ! Encore <b>' + (SERIE_POUR_MAITRISER - avant.serie) + '</b> fois sans faute pour la maîtriser.';
         }
-        texte = 'Parfait, aucune erreur ! Variante réussie : <b>' + echapper(nom) + '</b>.';
         jouerSon('succes');
     } else {
-        texte = texte + ' Avec ' + entrainement.erreurs + ' erreur' + (entrainement.erreurs > 1 ? 's' : '') + ' : refais-la sans faute pour la valider.';
+        avant.serie = 0;
+        texte = 'Ligne terminée avec ' + entrainement.erreurs + ' erreur' + (entrainement.erreurs > 1 ? 's' : '') + '. Recommence : il faut ' + SERIE_POUR_MAITRISER + ' fois de suite sans faute pour la maîtriser.';
         jouerSon('fin');
     }
+    maitrise[ligne.cle] = avant;
+    ecrireReglage('maitrise-' + fiche.id, maitrise);
+
     entrainement.message = { type: 'fini', texte: texte };
-    dessinerFiche();
+    dessinerPlateauFiche(false);
+    dessinerHautFiche();
+    dessinerListeFiche();
+}
+
+
+// La prochaine variante pas encore maîtrisée (dans la liste visible)
+function varianteSuivante() {
+    const visibles = lignesFiltrees();
+    const maitrise = lireMaitrise(fiche.id);
+    let position = visibles.indexOf(ligne);
+    for (let n = 1; n <= visibles.length; n++) {
+        const l = visibles[(position + n) % visibles.length];
+        if (!estMaitrisee(maitrise, l.cle)) {
+            return l;
+        }
+    }
+    return visibles[(position + 1) % visibles.length];
 }
 
 
@@ -844,23 +981,45 @@ function dessinerFiche() {
         + '<div class="plateau-cadre"><div class="plateau" id="plateau-fiche"></div></div>'
         + '<div class="controles controles-fiche" id="controles-fiche"></div>'
         + '</div>'
-        + '<div class="panneau-fiche carte-verre" id="panneau-fiche"></div>'
+        + '<div class="panneau-fiche carte-verre" id="panneau-fiche">'
+        + '<div class="fiche-tete">'
+        + '<a href="#/ouvertures/catalogue" class="bouton-retour-fiche" title="Retour au catalogue">' + ICONES.retour + '</a>'
+        + '<div><div class="fiche-titre"><span class="pion-' + (fiche.couleur === 'w' ? 'blanc' : 'noir') + '"></span>' + echapper(fiche.nom) + '</div>'
+        + '<div class="fiche-sous-titre">' + (fiche.couleur === 'w' ? 'Avec les Blancs' : 'Avec les Noirs') + ' · ' + echapper(fiche.style) + '</div></div>'
+        + '</div>'
+        + '<div class="onglets-fiche">'
+        + '<button class="' + (mode === 'apprendre' ? 'actif' : '') + '" data-action-fiche="apprendre">' + ICONES.livre + 'Apprendre</button>'
+        + '<button class="' + (mode === 'entrainement' ? 'actif' : '') + '" data-action-fiche="entrainement">' + ICONES.cible + 'S\'entraîner</button>'
+        + '</div>'
+        + '<div class="fiche-corps" id="fiche-corps">'
+        + '<div id="fiche-haut"></div>'
+        + '<div id="fiche-liste"></div>'
+        + '</div>'
+        + '</div>'
         + '</div>'
         + '</div>';
 
     const plateau = conteneur.querySelector('#plateau-fiche');
     plateau.addEventListener('pointerdown', surAppuiFiche);
 
+    const onglets = conteneur.querySelectorAll('.onglets-fiche [data-action-fiche]');
+    for (let i = 0; i < onglets.length; i++) {
+        onglets[i].addEventListener('click', function () {
+            faireActionFiche(onglets[i].getAttribute('data-action-fiche'));
+        });
+    }
+
     dessinerPlateauFiche(false);
-    dessinerPanneauFiche();
+    dessinerHautFiche();
+    dessinerListeFiche();
 }
 
 
 function fenAffichee() {
     if (mode === 'entrainement' && entrainement) {
-        return positionApres(entrainement.coups, entrainement.coups.length);
+        return positionApres(ligne.coups, entrainement.index);
     }
-    return positionApres(coupsDeLaLigne(indexLigne), indexCoup);
+    return positionApres(ligne.coups, indexCoup);
 }
 
 
@@ -882,10 +1041,9 @@ function dessinerPlateauFiche(animer) {
 
     // La flèche jaune : le coup suivant de la ligne (ou le bon coup à l'entraînement)
     if (mode === 'apprendre') {
-        const coups = coupsDeLaLigne(indexLigne);
-        if (indexCoup < coups.length) {
+        if (indexCoup < ligne.coups.length) {
             const jeu = new Chess(pos.fen);
-            const suivant = jeu.move(coups[indexCoup]);
+            const suivant = jeu.move(ligne.coups[indexCoup]);
             options.flecheProchain = { de: suivant.from, a: suivant.to };
         }
     } else if (entrainement && entrainement.attendu) {
@@ -906,21 +1064,21 @@ function dessinerPlateauFiche(animer) {
 
     dessinerEchiquier(plateau, options);
 
-    // Au-dessus de l'échiquier : qui joue
+    // Au-dessus de l'échiquier : où on en est
     const tete = conteneur.querySelector('#tete-plateau-fiche');
     if (tete) {
         const trait = pos.fen.split(' ')[1];
         let texte = '';
         if (mode === 'entrainement') {
             if (entrainement && entrainement.fini) {
-                texte = '<span class="point-trait fini"></span>Ligne terminée';
+                texte = '<span class="point-trait fini"></span>Variante terminée';
             } else if (trait === fiche.couleur) {
-                texte = '<span class="point-trait a-toi"></span>À toi de jouer le coup de la théorie';
+                texte = '<span class="point-trait a-toi"></span>À toi : joue le coup de la variante';
             } else {
-                texte = '<span class="point-trait"></span>L\'adversaire réfléchit…';
+                texte = '<span class="point-trait"></span>L\'adversaire joue…';
             }
         } else {
-            texte = '<span class="point-trait"></span>' + (trait === 'w' ? 'Aux Blancs' : 'Aux Noirs') + ' · coup ' + Math.max(0, indexCoup) + ' / ' + coupsDeLaLigne(indexLigne).length;
+            texte = '<span class="point-trait"></span>' + (trait === 'w' ? 'Aux Blancs' : 'Aux Noirs') + ' · coup ' + indexCoup + ' / ' + ligne.coups.length;
         }
         tete.innerHTML = texte;
     }
@@ -929,14 +1087,17 @@ function dessinerPlateauFiche(animer) {
     const controles = conteneur.querySelector('#controles-fiche');
     if (controles) {
         if (mode === 'apprendre') {
-            const total = coupsDeLaLigne(indexLigne).length;
+            const total = ligne.coups.length;
             controles.innerHTML = '<button class="bouton-rond" data-aller-fiche="debut" title="Début"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.debut + '</button>'
                 + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="precedent" title="Coup précédent (←)"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.precedent + '</button>'
                 + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="suivant" title="Coup suivant (→)"' + (indexCoup >= total ? ' disabled' : '') + '>' + ICONES.suivant + '</button>'
                 + '<button class="bouton-rond" data-aller-fiche="fin" title="Fin"' + (indexCoup >= total ? ' disabled' : '') + '>' + ICONES.fin + '</button>';
+        } else if (entrainement && entrainement.fini) {
+            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>'
+                + '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span>Variante suivante</span></button>';
         } else {
-            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.fini && !entrainement.attendu ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
-                + '<button class="bouton-pied bouton-pied-fort" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>' + (entrainement && entrainement.fini ? 'Une autre ligne' : 'Recommencer') + '</span></button>';
+            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.attendu ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
+                + '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>';
         }
         brancherControlesFiche(controles);
     }
@@ -955,7 +1116,7 @@ function brancherControlesFiche(zone) {
             } else if (action === 'suivant') {
                 allerAuCoup(indexCoup + 1);
             } else {
-                allerAuCoup(coupsDeLaLigne(indexLigne).length);
+                allerAuCoup(ligne.coups.length);
             }
         });
     }
@@ -970,16 +1131,20 @@ function brancherControlesFiche(zone) {
 
 function faireActionFiche(action) {
     if (action === 'indice' && entrainement && !entrainement.fini) {
-        const suites = suitesPossibles(entrainement.coups);
-        if (suites.length > 0) {
-            entrainement.attendu = suites[0].san;
-            entrainement.message = { type: 'indice', texte: 'Le coup de la théorie est montré par la flèche jaune.' };
-            dessinerPlateauFiche(false);
-            dessinerPanneauFiche();
-        }
+        entrainement.attendu = ligne.coups[entrainement.index];
+        entrainement.erreurs++;
+        entrainement.message = { type: 'indice', texte: 'Le bon coup est montré par la flèche jaune (un indice compte comme une erreur).' };
+        dessinerPlateauFiche(false);
+        dessinerHautFiche();
         return;
     }
     if (action === 'recommencer') {
+        commencerEntrainement();
+        return;
+    }
+    if (action === 'suivante') {
+        choisirLigne(varianteSuivante());
+        mode = 'entrainement';
         commencerEntrainement();
         return;
     }
@@ -997,138 +1162,306 @@ function faireActionFiche(action) {
 }
 
 
-// La ligne de coups de la variante choisie, en petites étiquettes cliquables
+// Les coups de la variante, en étiquettes : la théorie, puis la suite conseillée
 function etiquettesCoups() {
-    const coups = coupsDeLaLigne(indexLigne);
     let html = '';
-    for (let i = 0; i < coups.length; i++) {
+    for (let i = 0; i < ligne.coups.length; i++) {
         let numero = '';
         if (i % 2 === 0) {
             numero = (i / 2 + 1) + '.';
         }
         const estMonCoup = (i % 2 === 0 ? 'w' : 'b') === fiche.couleur;
-        html = html + '<button class="etiquette-coup-fiche' + (i === indexCoup - 1 ? ' actif' : '') + (estMonCoup ? ' a-moi' : '') + '" data-coup-fiche="' + (i + 1) + '">'
-            + numero + echapper(coups[i]) + '</button>';
+        let classe = 'etiquette-coup-fiche';
+        if (i === indexCoup - 1 && mode === 'apprendre') {
+            classe = classe + ' actif';
+        }
+        if (estMonCoup) {
+            classe = classe + ' a-moi';
+        }
+        if (i >= ligne.theorie) {
+            classe = classe + ' suite';
+        }
+        if (i === ligne.theorie && i > 0) {
+            html = html + '<span class="separateur-suite">puis</span>';
+        }
+        html = html + '<button class="' + classe + '" data-coup-fiche="' + (i + 1) + '">' + numero + echapper(ligne.coups[i]) + '</button>';
     }
     return html;
 }
 
 
-function dessinerPanneauFiche() {
-    const panneau = conteneur.querySelector('#panneau-fiche');
-    if (!panneau) {
+// Le haut du panneau : la variante choisie (ou l'entraînement)
+function dessinerHautFiche() {
+    const zone = conteneur.querySelector('#fiche-haut');
+    if (!zone) {
         return;
     }
-    const reussies = variantesReussies(fiche.id);
+    const maitrise = lireMaitrise(fiche.id);
+    const etatLigne = maitrise[ligne.cle] || { serie: 0, reussites: 0 };
+    const maitrisee = etatLigne.serie >= SERIE_POUR_MAITRISER;
 
-    let html = '<div class="fiche-tete">'
-        + '<a href="#/ouvertures/catalogue" class="bouton-son" title="Retour au catalogue">' + ICONES.retour + '</a>'
-        + '<div><div class="fiche-titre"><span class="pion-' + (fiche.couleur === 'w' ? 'blanc' : 'noir') + '"></span>' + echapper(fiche.nom) + '</div>'
-        + '<div class="fiche-sous-titre">' + (fiche.couleur === 'w' ? 'Avec les Blancs' : 'Avec les Noirs') + ' · contre ' + echapper(fiche.contre) + ' · ' + echapper(fiche.style) + '</div></div>'
-        + '</div>'
-        + '<div class="onglets-fiche">'
-        + '<button class="' + (mode === 'apprendre' ? 'actif' : '') + '" data-action-fiche="apprendre">' + ICONES.livre + 'Apprendre</button>'
-        + '<button class="' + (mode === 'entrainement' ? 'actif' : '') + '" data-action-fiche="entrainement">' + ICONES.cible + 'S\'entraîner</button>'
-        + '</div>'
-        + '<div class="fiche-corps">';
+    // Le nom officiel (anglais) en petit, si différent
+    let nomOfficiel = '';
+    if (ligne.nomEn && ligne.nomEn !== ligne.nomFr) {
+        nomOfficiel = '<span class="blc-nom-en">' + echapper(ligne.nomEn) + '</span>';
+    }
 
-    if (mode === 'apprendre') {
-        const v = fiche.variantes[indexLigne];
-        html = html + '<p class="fiche-resume">' + echapper(fiche.resume) + '</p>'
-            + '<ul class="fiche-idees">';
-        for (let i = 0; i < fiche.idees.length; i++) {
-            html = html + '<li>' + echapper(fiche.idees[i]) + '</li>';
-        }
-        html = html + '</ul>'
-            + '<div class="bloc-ligne-choisie">'
-            + '<div class="blc-tete"><span class="fleche-jaune"></span><b>' + echapper(v.nom) + '</b></div>'
-            + '<p class="blc-si">' + echapper(v.si) + '</p>'
-            + '<div class="etiquettes-coups-fiche">' + etiquettesCoups() + '</div>'
-            + '<p class="blc-idee">' + echapper(v.idee) + '</p>'
-            + '</div>'
-            + '<div class="titre-liste-variantes">Les variantes <span class="discret">· selon le coup de l\'adversaire</span></div>'
-            + '<div class="liste-variantes-fiche">';
-        for (let i = 0; i < fiche.variantes.length; i++) {
-            const va = fiche.variantes[i];
-            const fait = reussies.indexOf(va.nom) !== -1;
-            html = html + '<button class="variante-fiche' + (i === indexLigne ? ' actif' : '') + '" data-ligne-fiche="' + i + '">'
-                + '<span class="vf-nom">' + echapper(va.nom) + (fait ? '<span class="vf-fait" title="Réussie à l\'entraînement">' + ICONES.coche + '</span>' : '') + '</span>'
-                + '<span class="vf-si">' + echapper(va.si) + '</span>'
-                + '</button>';
-        }
-        html = html + '</div>';
+    // Qui choisit la variante, et avec quel coup
+    let choix = '';
+    if (ligne.si) {
+        choix = '<p class="blc-si">' + echapper(ligne.si) + '</p>';
     } else {
-        // L'entraînement
+        const qui = quiChoisit(ligne);
+        const coupNom = texteCoups(ligne.coups, ligne.theorie - 1, ligne.theorie);
+        choix = '<p class="blc-si">' + (qui === 'toi' ? 'Ton choix : ' : 'Quand l\'adversaire joue ') + '<b>' + echapper(coupNom) + '</b></p>';
+    }
+
+    let progres = '<span class="progres-ligne">' + ICONES.cible + 'Sans faute : <b>' + Math.min(etatLigne.serie, SERIE_POUR_MAITRISER) + ' / ' + SERIE_POUR_MAITRISER + '</b></span>';
+    if (maitrisee) {
+        progres = '<span class="progres-ligne fait">' + ICONES.coche + '<b>Maîtrisée</b></span>';
+    }
+
+    let legende = '';
+    if (ligne.theorie < ligne.coups.length) {
+        legende = '<p class="legende-suite"><span class="ex-theorie">1.e4</span> la variante (théorie) · <span class="ex-suite">Nf3</span> la suite conseillée'
+            + (ligne.suite === 'stockfish' ? ' par Stockfish' : '') + '</p>';
+    }
+
+    let html = '<div class="bloc-ligne-choisie">'
+        + '<div class="blc-tete"><span class="fleche-jaune"></span><div class="blc-noms"><b>' + echapper(ligne.titre) + '</b>' + nomOfficiel + '</div></div>'
+        + choix
+        + '<div class="etiquettes-coups-fiche">' + etiquettesCoups() + '</div>'
+        + legende
+        + (ligne.idee ? '<p class="blc-idee">' + echapper(ligne.idee) + '</p>' : '')
+        + '<div class="blc-pied">' + progres
+        + (mode === 'apprendre' ? '<button class="bouton-entrainer" data-action-fiche="entrainement">' + ICONES.cible + 'M\'entraîner sur cette variante</button>' : '')
+        + '</div>'
+        + '</div>';
+
+    if (mode === 'entrainement' && entrainement) {
         let message = '';
-        if (entrainement && entrainement.message) {
+        if (entrainement.message) {
             message = '<div class="message-entrainement ' + entrainement.message.type + '">' + entrainement.message.texte + '</div>';
         } else if (fiche.couleur === 'w') {
             message = '<div class="message-entrainement">Tu as les Blancs : joue ton premier coup.</div>';
         } else {
             message = '<div class="message-entrainement">Tu as les Noirs : l\'adversaire commence.</div>';
         }
-
-        let variante = '';
-        if (entrainement) {
-            const possibles = variantesPossibles(entrainement.coups);
-            if (possibles.length === 1 && entrainement.coups.length > 2) {
-                const v = fiche.variantes[possibles[0]];
-                variante = '<div class="bloc-ligne-choisie"><div class="blc-tete"><span class="fleche-jaune"></span><b>' + echapper(v.nom) + '</b></div>'
-                    + '<p class="blc-si">' + echapper(v.si) + '</p><p class="blc-idee">' + echapper(v.idee) + '</p></div>';
-            }
-        }
-
-        let liste = '';
-        for (let i = 0; i < fiche.variantes.length; i++) {
-            const fait = reussies.indexOf(fiche.variantes[i].nom) !== -1;
-            liste = liste + '<li class="' + (fait ? 'fait' : '') + '">' + (fait ? ICONES.coche : '<span class="rond-vide"></span>') + echapper(fiche.variantes[i].nom) + '</li>';
-        }
-
-        html = html + '<p class="fiche-resume">L\'adversaire joue une variante au hasard (celles que tu n\'as pas encore réussies d\'abord). Toi, tu dois jouer le coup de la théorie. Une variante est réussie quand tu la joues sans erreur.</p>'
-            + message
-            + '<div class="ligne-jouee">' + (entrainement && entrainement.coups.length ? echapper(ecrireLigne(entrainement.coups, entrainement.coups.length)) : '<span class="discret">Aucun coup joué</span>') + '</div>'
-            + variante
-            + '<div class="titre-liste-variantes">Variantes réussies <span class="discret">· ' + reussies.length + ' / ' + fiche.variantes.length + '</span></div>'
-            + '<ul class="liste-reussies">' + liste + '</ul>';
+        html = message + html;
     }
 
-    // Tes parties dans cette ouverture
-    const s = tesStats(fiche);
-    if (s.total > 0) {
-        html = html + '<div class="tes-stats-fiche"><b>Dans tes parties</b>'
-            + '<span>' + s.total + ' partie' + (s.total > 1 ? 's' : '') + ' · score ' + score(s) + ' % · théorie ' + texteTheorie(s) + ' · précision ' + textePrecision(s) + '</span>'
-            + '<a href="#/ouvertures">Voir le détail dans Mes ouvertures ' + ICONES.suivant + '</a></div>';
-    }
+    zone.innerHTML = html;
 
-    html = html + '</div>';
-    panneau.innerHTML = html;
-
-    // Les clics du panneau
-    const actions = panneau.querySelectorAll('[data-action-fiche]');
+    const actions = zone.querySelectorAll('[data-action-fiche]');
     for (let i = 0; i < actions.length; i++) {
         actions[i].addEventListener('click', function () {
             faireActionFiche(actions[i].getAttribute('data-action-fiche'));
         });
     }
-    const lignes = panneau.querySelectorAll('[data-ligne-fiche]');
-    for (let i = 0; i < lignes.length; i++) {
-        lignes[i].addEventListener('click', function () {
-            indexLigne = parseInt(lignes[i].getAttribute('data-ligne-fiche'));
-            // On se place là où la variante quitte la ligne de base
-            indexCoup = debutDeLigne(indexLigne);
-            dessinerPlateauFiche(false);
-            dessinerPanneauFiche();
-            if (window.innerWidth <= 1020) {
-                conteneur.querySelector('.colonne-plateau-fiche').scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        });
-    }
-    const etiquettes = panneau.querySelectorAll('[data-coup-fiche]');
+    const etiquettes = zone.querySelectorAll('[data-coup-fiche]');
     for (let i = 0; i < etiquettes.length; i++) {
         etiquettes[i].addEventListener('click', function () {
+            if (mode !== 'apprendre') {
+                return;
+            }
             indexCoup = parseInt(etiquettes[i].getAttribute('data-coup-fiche'));
             dessinerPlateauFiche(false);
-            dessinerPanneauFiche();
+            dessinerHautFiche();
+        });
+    }
+}
+
+
+// Les variantes qui correspondent à la recherche
+function lignesFiltrees() {
+    if (!recherche) {
+        return lignes;
+    }
+    const mots = recherche.toLowerCase().split(' ');
+    const resultat = [];
+    for (let i = 0; i < lignes.length; i++) {
+        const l = lignes[i];
+        const texte = (l.titre + ' ' + l.nomEn + ' ' + l.coups.slice(0, l.theorie).join(' ')).toLowerCase();
+        let ok = true;
+        for (let k = 0; k < mots.length; k++) {
+            if (mots[k] && texte.indexOf(mots[k]) === -1) {
+                ok = false;
+            }
+        }
+        if (ok) {
+            resultat.push(l);
+        }
+    }
+    return resultat;
+}
+
+
+// Une variante dans la liste
+function elementLigne(l, maitrise) {
+    const etatLigne = maitrise[l.cle];
+    let badge = '<span class="badge-ligne"></span>';
+    if (etatLigne && etatLigne.serie >= SERIE_POUR_MAITRISER) {
+        badge = '<span class="badge-ligne fait" title="Maîtrisée">' + ICONES.coche + '</span>';
+    } else if (etatLigne && etatLigne.serie > 0) {
+        badge = '<span class="badge-ligne en-cours" title="Sans faute de suite">' + etatLigne.serie + '/' + SERIE_POUR_MAITRISER + '</span>';
+    }
+
+    let sous = '';
+    if (l.essentielle) {
+        sous = l.si;
+    } else {
+        const qui = quiChoisit(l);
+        sous = texteCoups(l.coups, Math.max(0, l.theorie - 3), l.theorie) + (qui === 'toi' ? ' · ton choix' : ' · choix adverse');
+    }
+
+    let titre = l.titre;
+    if (!l.essentielle && l.sousTitre) {
+        titre = l.sousTitre;
+    }
+
+    return '<button class="variante-fiche' + (l === ligne ? ' actif' : '') + '" data-cle="' + echapper(l.cle) + '">'
+        + badge
+        + '<span class="vf-textes"><span class="vf-nom">' + echapper(titre) + '</span>'
+        + '<span class="vf-si">' + echapper(sous) + '</span></span>'
+        + '</button>';
+}
+
+
+// La liste des variantes : la recherche, les essentielles, puis toutes par groupe
+function dessinerListeFiche() {
+    const zone = conteneur.querySelector('#fiche-liste');
+    if (!zone) {
+        return;
+    }
+    const corps = conteneur.querySelector('#fiche-corps');
+    const defilement = corps ? corps.scrollTop : 0;
+    const maitrise = lireMaitrise(fiche.id);
+    const visibles = lignesFiltrees();
+
+    // On range par groupe (dans l'ordre d'arrivée)
+    const ordre = [];
+    const groupes = {};
+    for (let i = 0; i < visibles.length; i++) {
+        const l = visibles[i];
+        if (!groupes[l.groupe]) {
+            groupes[l.groupe] = [];
+            ordre.push(l.groupe);
+        }
+        groupes[l.groupe].push(l);
+    }
+    // Les gros groupes (les plus importants) d'abord, les essentielles toujours en premier
+    ordre.sort(function (a, b) {
+        if (a === 'Les essentielles') {
+            return -1;
+        }
+        if (b === 'Les essentielles') {
+            return 1;
+        }
+        return groupes[b].length - groupes[a].length;
+    });
+
+    let total = 0;
+    let faites = 0;
+    for (let i = 0; i < lignes.length; i++) {
+        if (!lignes[i].essentielle) {
+            total++;
+            if (estMaitrisee(maitrise, lignes[i].cle)) {
+                faites++;
+            }
+        }
+    }
+
+    let html = '<div class="tete-liste-fiche">'
+        + '<div class="titre-liste-variantes">Toutes les variantes <span class="discret">· ' + (chargementLignes ? 'chargement…' : total + ' variantes · ' + faites + ' maîtrisées') + '</span></div>'
+        + '<label class="recherche-variante">' + ICONES.loupe + '<input type="search" id="recherche-variante" placeholder="Chercher (ex. Winawer, avance, Nc3…)" value="' + echapper(recherche) + '"></label>'
+        + '</div>';
+
+    for (let g = 0; g < ordre.length; g++) {
+        const nom = ordre[g];
+        const liste = groupes[nom];
+        let faitesGroupe = 0;
+        for (let i = 0; i < liste.length; i++) {
+            if (estMaitrisee(maitrise, liste[i].cle)) {
+                faitesGroupe++;
+            }
+        }
+        const contientLaLigne = liste.indexOf(ligne) !== -1;
+        const ouvert = nom === 'Les essentielles' || recherche !== '' || groupesOuverts[nom] === true || (groupesOuverts[nom] === undefined && contientLaLigne);
+
+        html = html + '<div class="groupe-variantes' + (ouvert ? ' ouvert' : '') + (nom === 'Les essentielles' ? ' essentielles' : '') + '">'
+            + '<button class="tete-groupe" data-groupe="' + echapper(nom) + '">'
+            + '<span class="chevron">' + ICONES.suivant + '</span>'
+            + (nom === 'Les essentielles' ? '<span class="etoile-groupe">' + ICONES.etoile + '</span>' : '')
+            + '<span class="tg-nom">' + echapper(nom) + '</span>'
+            + '<span class="tg-compte">' + (faitesGroupe > 0 ? '<b>' + faitesGroupe + '</b>/' : '') + liste.length + '</span>'
+            + '</button>';
+        if (ouvert) {
+            html = html + '<div class="liste-variantes-fiche">';
+            for (let i = 0; i < liste.length; i++) {
+                html = html + elementLigne(liste[i], maitrise);
+            }
+            html = html + '</div>';
+        }
+        html = html + '</div>';
+    }
+
+    if (visibles.length === 0) {
+        html = html + '<p class="discret vide-recherche">Aucune variante ne correspond à « ' + echapper(recherche) + ' ».</p>';
+    }
+
+    zone.innerHTML = html;
+    if (corps) {
+        corps.scrollTop = defilement;
+    }
+
+    // La recherche
+    const champ = zone.querySelector('#recherche-variante');
+    champ.addEventListener('input', function () {
+        recherche = champ.value.trim();
+        const position = champ.selectionStart;
+        dessinerListeFiche();
+        const nouveau = conteneur.querySelector('#recherche-variante');
+        nouveau.focus();
+        nouveau.setSelectionRange(position, position);
+    });
+
+    // Ouvrir / fermer un groupe
+    const tetes = zone.querySelectorAll('[data-groupe]');
+    for (let i = 0; i < tetes.length; i++) {
+        tetes[i].addEventListener('click', function () {
+            const nom = tetes[i].getAttribute('data-groupe');
+            const estOuvert = tetes[i].parentNode.classList.contains('ouvert');
+            groupesOuverts[nom] = !estOuvert;
+            dessinerListeFiche();
+        });
+    }
+
+    // Choisir une variante
+    const elements = zone.querySelectorAll('[data-cle]');
+    for (let i = 0; i < elements.length; i++) {
+        elements[i].addEventListener('click', function () {
+            const cle = elements[i].getAttribute('data-cle');
+            for (let k = 0; k < lignes.length; k++) {
+                if (lignes[k].cle === cle) {
+                    choisirLigne(lignes[k]);
+                    break;
+                }
+            }
+            if (mode === 'entrainement') {
+                // choisirLigne a déjà relancé l'entraînement (et tout redessiné)
+            } else {
+                dessinerPlateauFiche(false);
+                dessinerHautFiche();
+                dessinerListeFiche();
+            }
+            if (window.innerWidth <= 1020) {
+                conteneur.querySelector('.colonne-plateau-fiche').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                const corpsFiche = conteneur.querySelector('#fiche-corps');
+                if (corpsFiche) {
+                    corpsFiche.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            }
         });
     }
 }

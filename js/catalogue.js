@@ -280,9 +280,10 @@ export const CATALOGUE = [
         nom: 'Partie italienne',
         familles: ['Partie italienne', 'Défense Philidor', 'Défense Petrov'],
         couleur: 'w',
+        premier: '1.e4',
         contre: '1...e5',
         style: 'Classique',
-        resume: 'Avec 1.e4 e5 2.Nf3 Nc6 3.Bc4 : ton fou vise f7, tu te développes vite et tu roques.',
+        resume: 'Ton ouverture quand tu joues 1.e4 et que les Noirs répondent 1...e5 : 2.Nf3 et 3.Bc4, ton fou vise f7, tu te développes vite et tu roques.',
         idees: [
             'Ton fou c4 vise f7, le point faible des Noirs.',
             'Plan calme et fort : c3, d3, roque, Re1, puis d4 au bon moment.',
@@ -330,12 +331,13 @@ export const CATALOGUE = [
 
     {
         id: 'alapin',
-        nom: 'Contre la sicilienne : 2.c3',
+        nom: 'Sicilienne Alapin (2.c3)',
         familles: ['Défense sicilienne'],
         couleur: 'w',
+        premier: '1.e4',
         contre: '1...c5',
         style: 'Simple',
-        resume: 'Contre 1...c5, tu joues 2.c3 (variante Alapin) puis d4 : tu prends le centre sans apprendre des tonnes de théorie.',
+        resume: 'Ton ouverture quand tu joues 1.e4 et que les Noirs répondent 1...c5 (la sicilienne) : tu joues 2.c3 puis d4 et tu prends le centre, sans apprendre des tonnes de théorie.',
         idees: [
             'c3 prépare d4 : tu auras deux pions au centre (d4 et e4).',
             'Beaucoup moins de théorie que la sicilienne ouverte.',
@@ -386,9 +388,10 @@ export const CATALOGUE = [
         nom: 'Système de Londres',
         familles: ['Système de Londres', 'Partie du pion dame', 'Défense indienne'],
         couleur: 'w',
+        premier: '1.d4',
         contre: '1...d5 / 1...Nf6',
         style: 'Système',
-        resume: 'Avec 1.d4 et 2.Bf4 : tu joues presque toujours les mêmes coups, peu importe ce que font les Noirs.',
+        resume: 'Ton ouverture avec 1.d4 puis 2.Bf4 : tu joues presque toujours les mêmes coups, peu importe ce que répondent les Noirs.',
         idees: [
             'Toujours le même schéma : d4, Bf4, e3, Nf3, c3, Nbd2, Bd3.',
             'Ton fou f4 sort AVANT e3 (sinon il est enfermé).',
@@ -439,9 +442,10 @@ export const CATALOGUE = [
         nom: 'Gambit dame',
         familles: ['Gambit dame', 'Gambit dame refusé', 'Gambit dame accepté', 'Défense slave'],
         couleur: 'w',
+        premier: '1.d4',
         contre: '1...d5',
         style: 'Classique',
-        resume: 'Avec 1.d4 d5 2.c4 : tu « offres » le pion c4 pour attirer le pion d5 et gagner le centre.',
+        resume: 'Ton ouverture avec 1.d4 quand les Noirs répondent 1...d5 : 2.c4, tu « offres » le pion c4 pour attirer le pion d5 et gagner le centre.',
         idees: [
             'Ce n\'est pas un vrai gambit : si les Noirs prennent c4, tu le reprends presque toujours.',
             'But : chasser le pion d5 pour jouer e4 et avoir le centre.',
@@ -504,3 +508,75 @@ export function catalogueDeLaFamille(famille, couleur) {
     }
     return null;
 }
+
+
+
+// -------------------------------------------------------------
+//  AVEC LES NOIRS : quoi jouer contre chaque ouverture des Blancs
+//  (ouverture des Blancs -> la meilleure réponse pour toi)
+// -------------------------------------------------------------
+export const GUIDE_NOIRS = [
+    {
+        blancs: 'Pion roi', coups: '1.e4',
+        toi: 'Défense française', tesCoups: '1...e6 puis 2...d5',
+        pourquoi: 'Ta défense préférée : solide, et tu attaques le centre avec ...c5.',
+        autre: 'Caro-Kann (1...c6) ou 1...e5',
+        fiche: 'francaise'
+    },
+    {
+        blancs: 'Pion dame', coups: '1.d4',
+        toi: 'Gambit dame refusé', tesCoups: '1...d5 puis ...e6',
+        pourquoi: 'Les mêmes pions e6 et d5 que dans ta française : rien de nouveau à apprendre côté plans.',
+        autre: 'Défense slave (...d5 et ...c6)',
+        fiche: 'gambit-dame-refuse'
+    },
+    {
+        blancs: 'Système de Londres', coups: '1.d4 et 2.Bf4',
+        toi: '...c5 et ...Qb6', tesCoups: '1...d5 2.Bf4 c5 3.e3 Nc6 4.c3 Qb6',
+        pourquoi: 'Le fou f4 a quitté c1 : le pion b2 n\'est plus défendu, ta dame l\'attaque tout de suite.',
+        autre: 'Le schéma calme ...Nf6, ...e6, ...Bd6',
+        fiche: 'gambit-dame-refuse'
+    },
+    {
+        blancs: 'Système Colle', coups: '1.d4, Nf3, e3 et Bd3',
+        toi: 'Gambit dame refusé (schéma ...c5)', tesCoups: '...d5, ...Nf6, ...e6, ...c5, ...Nc6',
+        pourquoi: 'Les Blancs jouent lentement : développe pareil et attaque d4 avec ...c5.',
+        autre: 'Fianchetto ...g6 et ...Bg7',
+        fiche: 'gambit-dame-refuse'
+    },
+    {
+        blancs: 'Partie anglaise', coups: '1.c4',
+        toi: '1...e6 puis ...d5', tesCoups: '1...e6 2.Nc3 d5',
+        pourquoi: 'Ça retombe souvent dans un gambit dame refusé (tes pions e6 et d5).',
+        autre: '1...e5 (une sicilienne à l\'envers)',
+        fiche: 'gambit-dame-refuse'
+    },
+    {
+        blancs: 'Ouverture Réti', coups: '1.Nf3',
+        toi: '1...d5 puis ...Nf6 et ...e6', tesCoups: '1...d5 2.g3 Nf6 3.Bg2 e6',
+        pourquoi: 'Le même schéma solide : pions e6-d5, développement et roque.',
+        autre: '1...Nf6',
+        fiche: 'gambit-dame-refuse'
+    },
+    {
+        blancs: 'Ouverture Bird', coups: '1.f4',
+        toi: '1...d5 puis ...Nf6', tesCoups: '1...d5 2.Nf3 Nf6 3.e3 g6',
+        pourquoi: 'Prends le centre avec d5 : la case e4 est la clé, ne laisse pas les Blancs s\'y installer.',
+        autre: 'Gambit From (1...e5), plus risqué',
+        fiche: null
+    },
+    {
+        blancs: 'Ouverture Larsen', coups: '1.b3',
+        toi: '1...e5 puis ...Nc6', tesCoups: '1...e5 2.Bb2 Nc6',
+        pourquoi: 'Le fou b2 vise e5 : prends le centre et défends e5 avec ...Nc6 (puis ...d6 ou ...Bd6).',
+        autre: '1...d5',
+        fiche: null
+    },
+    {
+        blancs: 'Ouverture hongroise', coups: '1.g3',
+        toi: '1...d5 puis ...Nf6', tesCoups: '1...d5 2.Bg2 Nf6',
+        pourquoi: 'Prends le centre et développe normalement.',
+        autre: '1...e5',
+        fiche: null
+    }
+];

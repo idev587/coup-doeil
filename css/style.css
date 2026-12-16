@@ -5072,3 +5072,750 @@ h1, h2, h3 {
         font-size: 10.5px;
     }
 }
+
+
+/* =============================================================
+   Version 12 — tout plus gros, plus lisible, plus cliquable
+   ============================================================= */
+body {
+    font-size: 16.5px;
+}
+
+.discret {
+    font-size: max(13.5px, 0.92em);
+}
+
+/* Le menu du haut */
+.menu a {
+    padding: 8px 18px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Tous les boutons : la main au survol, un contour visible au clavier */
+button,
+a,
+[role="button"] {
+    cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 3px solid rgba(139, 123, 255, 0.75);
+    outline-offset: 2px;
+}
+
+button:disabled {
+    cursor: not-allowed;
+}
+
+.bouton-principal {
+    padding: 13px 22px;
+    font-size: 16px;
+    border-radius: 14px;
+}
+
+.bouton-fantome {
+    padding: 11px 18px;
+    font-size: 15.5px;
+}
+
+.puce-filtre {
+    padding: 10px 18px;
+    font-size: 15px;
+}
+
+.interrupteur button {
+    padding: 11px 18px;
+    font-size: 15.5px;
+}
+
+/* Accueil : les tuiles et les cartes de parties */
+.tuile-titre {
+    font-size: 13px;
+}
+
+.tuile-note {
+    font-size: 14px;
+}
+
+.carte-partie {
+    font-size: 15.5px;
+}
+
+/* La page d'une partie : boutons et textes du panneau */
+.bouton-rond {
+    width: 50px;
+    height: 50px;
+    border-radius: 15px;
+}
+
+.bouton-rond .icone {
+    width: 22px;
+    height: 22px;
+}
+
+.onglet {
+    padding: 11px;
+    font-size: 15.5px;
+}
+
+.bouton-son {
+    width: 42px;
+    height: 42px;
+}
+
+.bulle-titre {
+    font-size: 18px;
+}
+
+.bulle-texte {
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+.bulle-petit {
+    font-size: 14px;
+}
+
+.panneau-bilan .coup-liste {
+    font-size: 16px;
+    padding: 6px 9px;
+}
+
+.bouton-pied,
+.rangee-pied .bouton-suivant {
+    height: 56px;
+    font-size: 16px;
+}
+
+.rangee-pied .bouton-suivant {
+    font-size: 17px;
+}
+
+.pied-info {
+    height: 56px;
+    font-size: 15px;
+}
+
+.coach-prochain {
+    font-size: 15.5px;
+}
+
+/* Les tableaux d'ouvertures */
+.ligne-ouverture {
+    font-size: 16px;
+    padding: 14px 12px;
+}
+
+.ligne-variante {
+    font-size: 15px;
+    padding: 11px 12px;
+}
+
+.entete-tableau {
+    font-size: 12.5px;
+}
+
+.ligne-partie-ouverture {
+    font-size: 15px;
+    padding: 12px 14px;
+}
+
+.detail-theorie {
+    font-size: 14px;
+}
+
+.pastille-theorie {
+    font-size: 13px;
+    padding: 3px 10px;
+}
+
+.lien-apprendre {
+    padding: 5px 11px;
+    font-size: 13px;
+}
+
+.lien-apprendre.gros {
+    padding: 9px 14px;
+    font-size: 14.5px;
+}
+
+/* =============================================================
+   Catalogue : les explications, les cartes, le guide des Noirs
+   ============================================================= */
+.explication-points p {
+    margin: 0 0 6px;
+    color: var(--texte-2);
+    font-size: 15px;
+}
+
+.explication-points p:last-child {
+    margin-bottom: 0;
+}
+
+.explication-points b {
+    color: var(--texte);
+}
+
+.intro-section {
+    margin: -4px 0 14px;
+    color: var(--texte-2);
+    font-size: 15.5px;
+}
+
+.intro-section b {
+    color: var(--texte);
+}
+
+.carte-catalogue {
+    padding: 20px;
+    gap: 12px;
+}
+
+.cc-tete {
+    font-size: 18.5px;
+}
+
+.cc-coups {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(255, 197, 61, 0.12);
+    color: #ffd36b;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.cc-resume {
+    font-size: 15px;
+}
+
+.cc-stats {
+    font-size: 14px;
+}
+
+.cc-pied {
+    font-size: 14px;
+}
+
+.cc-progres {
+    gap: 6px;
+    color: var(--texte-2);
+}
+
+.cc-progres .icone {
+    width: 17px;
+    height: 17px;
+    color: var(--vert);
+}
+
+.cc-ouvrir {
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(139, 123, 255, 0.16);
+    font-size: 14.5px;
+}
+
+.guide-noirs {
+    padding: 8px;
+}
+
+.ligne-guide {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) 28px minmax(0, 1.2fr) minmax(0, 1.6fr) 130px;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 12px;
+    border-top: 1px solid var(--bord);
+}
+
+.ligne-guide:first-child,
+.entete-guide + .ligne-guide {
+    border-top: none;
+}
+
+.entete-guide {
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--texte-3);
+    padding-bottom: 6px;
+}
+
+.lg-blancs,
+.lg-toi {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 15.5px;
+}
+
+.lg-blancs > span:last-child,
+.lg-toi > span:last-child {
+    display: flex;
+    flex-direction: column;
+}
+
+.lg-blancs .pion-blanc,
+.lg-toi .pion-noir {
+    margin-top: 5px;
+    flex-shrink: 0;
+}
+
+.lg-coups {
+    color: #ffd36b;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.lg-fleche {
+    color: var(--violet);
+}
+
+.lg-pourquoi {
+    color: var(--texte-2);
+    font-size: 14.5px;
+}
+
+.lg-autre {
+    display: block;
+    margin-top: 3px;
+    color: var(--texte-3);
+    font-size: 13px;
+}
+
+.lg-lien {
+    text-align: right;
+}
+
+/* =============================================================
+   La fiche : la variante choisie, la recherche, les groupes
+   ============================================================= */
+.bouton-retour-fiche {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--bord);
+    color: var(--texte-2);
+}
+
+.bouton-retour-fiche:hover {
+    color: var(--texte);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.fiche-titre {
+    font-size: 20px;
+}
+
+.fiche-sous-titre {
+    font-size: 14px;
+}
+
+.onglets-fiche button {
+    padding: 12px;
+    font-size: 15.5px;
+}
+
+.blc-noms {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.blc-noms b {
+    font-size: 18px;
+    line-height: 1.25;
+}
+
+.blc-nom-en {
+    color: rgba(255, 226, 160, 0.7);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.blc-si {
+    font-size: 15px;
+}
+
+.blc-si b {
+    color: #fff;
+}
+
+.etiquette-coup-fiche {
+    padding: 6px 10px;
+    font-size: 14.5px;
+}
+
+.etiquette-coup-fiche.suite {
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.25);
+    color: var(--texte-3);
+}
+
+.etiquette-coup-fiche.suite.a-moi {
+    color: var(--texte-2);
+}
+
+.etiquette-coup-fiche.suite.actif {
+    background: #ffc53d;
+    color: #2a1d00;
+    border-style: solid;
+}
+
+.separateur-suite {
+    align-self: center;
+    margin: 0 2px;
+    color: var(--texte-3);
+    font-size: 12.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.legende-suite {
+    margin: 8px 0 0;
+    color: var(--texte-3);
+    font-size: 13px;
+}
+
+.ex-theorie,
+.ex-suite {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.ex-theorie {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--texte);
+}
+
+.ex-suite {
+    border: 1px dashed rgba(255, 255, 255, 0.3);
+    color: var(--texte-3);
+}
+
+.blc-idee {
+    font-size: 15px;
+}
+
+.blc-pied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.progres-ligne {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--texte-2);
+    font-size: 14px;
+}
+
+.progres-ligne .icone {
+    width: 17px;
+    height: 17px;
+}
+
+.progres-ligne.fait {
+    color: var(--vert);
+}
+
+.bouton-entrainer {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--degrade);
+    color: #070a12;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: 0 10px 24px -12px rgba(139, 123, 255, 0.9);
+    transition: transform 0.12s, filter 0.15s;
+}
+
+.bouton-entrainer:hover {
+    filter: brightness(1.08);
+}
+
+.bouton-entrainer:active {
+    transform: scale(0.97);
+}
+
+.message-entrainement {
+    font-size: 15.5px;
+}
+
+.tete-liste-fiche {
+    position: sticky;
+    top: -4px;
+    z-index: 2;
+    margin: 0 -16px 10px;
+    padding: 10px 16px;
+    background: linear-gradient(180deg, rgba(38, 42, 52, 0.98), rgba(38, 42, 52, 0.92));
+    backdrop-filter: blur(6px);
+}
+
+.recherche-variante {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 8px;
+    padding: 0 12px;
+    height: 46px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--bord-fort);
+    color: var(--texte-3);
+}
+
+.recherche-variante:focus-within {
+    border-color: rgba(139, 123, 255, 0.7);
+    box-shadow: 0 0 0 3px rgba(139, 123, 255, 0.18);
+}
+
+.recherche-variante input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    background: none;
+    outline: none;
+    color: var(--texte);
+    font: inherit;
+    font-size: 15.5px;
+}
+
+.groupe-variantes {
+    margin-bottom: 6px;
+    border-radius: 14px;
+    border: 1px solid var(--bord);
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+}
+
+.groupe-variantes.essentielles {
+    border-color: rgba(255, 197, 61, 0.35);
+}
+
+.tete-groupe {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 13px 12px;
+    text-align: left;
+    font-size: 15.5px;
+    font-weight: 800;
+    transition: background 0.15s;
+}
+
+.tete-groupe:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.groupe-variantes.ouvert > .tete-groupe .chevron {
+    transform: rotate(90deg);
+    color: var(--violet);
+}
+
+.etoile-groupe {
+    display: inline-flex;
+    color: #ffc53d;
+}
+
+.etoile-groupe .icone {
+    width: 17px;
+    height: 17px;
+}
+
+.tg-nom {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tg-compte {
+    flex-shrink: 0;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--texte-2);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.tg-compte b {
+    color: var(--vert);
+}
+
+.groupe-variantes .liste-variantes-fiche {
+    padding: 0 8px 8px;
+}
+
+.variante-fiche {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    min-height: 56px;
+}
+
+.vf-textes {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vf-nom {
+    font-size: 15.5px;
+}
+
+.vf-si {
+    font-size: 13.5px;
+}
+
+.badge-ligne {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.badge-ligne.en-cours {
+    border-color: #ffc53d;
+    color: #ffc53d;
+}
+
+.badge-ligne.fait {
+    border-color: transparent;
+    background: var(--vert);
+    color: #07120c;
+}
+
+.badge-ligne.fait .icone {
+    width: 16px;
+    height: 16px;
+}
+
+.vide-recherche {
+    padding: 12px 4px;
+}
+
+.controles-fiche .bouton-pied {
+    flex: 0 1 230px;
+}
+
+@media (max-width: 1020px) {
+    .ligne-guide {
+        grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+        gap: 8px 10px;
+    }
+
+    .lg-pourquoi,
+    .lg-lien {
+        grid-column: 1 / -1;
+    }
+
+    .lg-lien {
+        text-align: left;
+    }
+
+    .entete-guide {
+        display: none;
+    }
+
+    .tete-liste-fiche {
+        position: static;
+    }
+}
+
+@media (max-width: 720px) {
+    body {
+        font-size: 16px;
+    }
+
+    .menu a {
+        font-size: 15px;
+    }
+
+    .bouton-rond {
+        width: 48px;
+        height: 48px;
+    }
+}
+
+/* Les lignes des joueurs gardent leur taille (l'échiquier tient dans l'écran) */
+.page-partie .joueur {
+    font-size: 15px;
+}
+
+@media (min-width: 1021px) {
+    .page-partie {
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+
+    .page-partie .joueur {
+        min-height: 38px;
+        padding-top: 2px;
+        padding-bottom: 2px;
+    }
+}
+
+@media (min-width: 1021px) {
+    .page-partie {
+        --taille-plateau: max(400px, min(990px, calc(100vh - 148px), calc(100vw - 560px)));
+    }
+}
+
+/* Deux boutons côte à côte dans le pied : on enlève les icônes pour garder les mots entiers */
+.pied-gauche .bouton-pied:not(:only-child) .icone {
+    display: none;
+}
+
+@media (min-width: 1021px) {
+    .panneau-bilan {
+        margin-top: 4px;
+        top: 69px;
+        height: calc(var(--taille-plateau) + 76px);
+    }
+}
+
+@media (max-width: 720px) {
+    .bouton-pied {
+        font-size: 14.5px;
+        padding: 0 5px;
+    }
+
+    .rangee-pied .bouton-suivant {
+        font-size: 15px;
+        padding: 0 5px;
+    }
+}

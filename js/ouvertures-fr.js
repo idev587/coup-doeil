@@ -195,8 +195,67 @@ const VARIANTES = {
     "Tartakower Defense": 'Défense Tartakower',
     "Harrwitz Attack": 'Attaque Harrwitz',
     "Colle System": 'Système Colle',
-    "Zukertort Variation": 'Variante Zukertort'
+    "Zukertort Variation": 'Variante Zukertort',
+    "Poisoned Pawn Variation": 'Variante du pion empoisonné',
+    "Milner-Barry Gambit": 'Gambit Milner-Barry',
+    "Open Variation": 'Variante ouverte',
+    "Closed Variation": 'Variante fermée',
+    "Burn Variation": 'Variante Burn',
+    "Guimard Variation": 'Variante Guimard',
+    "Alekhine-Chatard Attack": 'Attaque Alekhine-Chatard',
+    "Short Variation": 'Variante Short',
+    "Bronstein Variation": 'Variante Bronstein',
+    "Karpov Variation": 'Variante Karpov',
+    "Smyslov Variation": 'Variante Smyslov',
+    "Gurgenidze Counterattack": 'Contre-attaque Gurgenidze',
+    "Exchange Variation, Rubinstein Variation": "Variante d'échange, variante Rubinstein",
+    "Semi-Slav Defense": 'Défense semi-slave',
+    "Orthodox Defense": 'Défense orthodoxe',
+    "Lasker Defense": 'Défense Lasker',
+    "Ragozin Defense": 'Défense Ragozin',
+    "Semi-Tarrasch Defense": 'Défense semi-Tarrasch',
+    "Tarrasch Defense": 'Défense Tarrasch',
+    "Vienna Variation": 'Variante viennoise',
+    "Cambridge Springs Defense": 'Défense de Cambridge Springs',
+    "Marshall Attack": 'Attaque Marshall',
+    "Marshall Gambit": 'Gambit Marshall',
+    "Schliemann Defense": 'Défense Schliemann',
+    "Cozio Defense": 'Défense Cozio',
+    "Steinitz Defense": 'Défense Steinitz',
+    "Bird Defense": 'Défense Bird',
+    "Classical Variation, Normal Variation": 'Variante classique, variante normale'
 };
+
+
+// Pour un nom inconnu : "Xyz Variation" -> "Variante Xyz", "Xyz Attack" -> "Attaque Xyz"...
+const MOTS_DE_FIN = [
+    [' Variation', 'Variante '],
+    [' Attack', 'Attaque '],
+    [' Gambit', 'Gambit '],
+    [' Defense', 'Défense '],
+    [' Countergambit', 'Contre-gambit '],
+    [' Counterattack', 'Contre-attaque '],
+    [' System', 'Système '],
+    [' Opening', 'Ouverture '],
+    [' Trap', 'Piège ']
+];
+
+function traduireMots(texte) {
+    // "Alekhine Gambit Accepted" -> "Gambit Alekhine accepté"
+    if (/ Gambit Accepted$/.test(texte)) {
+        return 'Gambit ' + texte.replace(/ Gambit Accepted$/, '') + ' accepté';
+    }
+    if (/ Gambit Declined$/.test(texte)) {
+        return 'Gambit ' + texte.replace(/ Gambit Declined$/, '') + ' refusé';
+    }
+    for (let i = 0; i < MOTS_DE_FIN.length; i++) {
+        const fin = MOTS_DE_FIN[i][0];
+        if (texte.length > fin.length && texte.slice(-fin.length) === fin) {
+            return MOTS_DE_FIN[i][1] + texte.slice(0, -fin.length);
+        }
+    }
+    return texte;
+}
 
 
 // "Advance Variation, Paulsen Attack" -> "Variante d'avance, attaque Paulsen"
@@ -208,8 +267,8 @@ export function traduireVariante(variante) {
     const traduits = [];
     for (let i = 0; i < morceaux.length; i++) {
         const texte = morceaux[i].trim();
-        let fr = VARIANTES[texte] || texte;
-        if (i > 0 && VARIANTES[texte]) {
+        let fr = VARIANTES[texte] || traduireMots(texte);
+        if (i > 0 && fr !== texte) {
             fr = fr.charAt(0).toLowerCase() + fr.slice(1);
         }
         traduits.push(fr);

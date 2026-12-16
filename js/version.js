@@ -5,13 +5,21 @@
 //  (sinon un onglet resté ouvert garderait l'ancien code).
 // =============================================================
 
-export const VERSION = '11';
+export const VERSION = '12';
 
 // Les fichiers à rafraîchir quand une nouvelle version sort
 export const FICHIERS = [
     'index.html',
     'css/style.css',
     'data/book.json',
+    'data/variantes/francaise.json',
+    'data/variantes/caro-kann.json',
+    'data/variantes/e5-noirs.json',
+    'data/variantes/gambit-dame-refuse.json',
+    'data/variantes/italienne.json',
+    'data/variantes/alapin.json',
+    'data/variantes/londres.json',
+    'data/variantes/gambit-dame.json',
     'vendor/chess.js',
     'js/analyse.js',
     'js/analyse-ouvertures.js',
