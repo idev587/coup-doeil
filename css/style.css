@@ -4061,3 +4061,142 @@ h1, h2, h3 {
         overflow-x: clip;
     }
 }
+
+
+/* =============================================================
+   Accueil : « Tes stats » (suivent le filtre Rapide / Blitz...)
+   avec le choix du nombre de parties
+   ============================================================= */
+.entete-stats {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 30px 0 0;
+}
+
+.stats-titre {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.stats-titre h2 {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.puce-cadence {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(139, 123, 255, 0.16);
+    border: 1px solid rgba(139, 123, 255, 0.35);
+    color: #d4ceff;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.puce-cadence .icone {
+    width: 15px;
+    height: 15px;
+}
+
+.choix-periode {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 0 14px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(50, 55, 68, 0.9);
+    border: 1px solid var(--bord-fort);
+    color: var(--texte-3);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.choix-periode:hover,
+.choix-periode:focus-within {
+    border-color: rgba(139, 123, 255, 0.6);
+    box-shadow: 0 0 0 3px rgba(139, 123, 255, 0.15);
+}
+
+.choix-periode select {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    background: none;
+    color: var(--texte);
+    font: inherit;
+    font-weight: 800;
+    padding: 0 28px 0 0;
+    height: 100%;
+    cursor: pointer;
+    outline: none;
+}
+
+.choix-periode select option {
+    background: #262a34;
+    color: #f4f6fb;
+}
+
+.fleche-choix {
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
+    color: var(--texte-2);
+    font-size: 12px;
+}
+
+.tuile-note .manque {
+    color: #ffc53d;
+    font-weight: 700;
+}
+
+.lien-tuile {
+    display: block;
+    margin-top: 6px;
+    padding: 0;
+    color: #a99dff;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.lien-tuile:hover:not(:disabled) {
+    color: #c9c1ff;
+}
+
+.lien-tuile:disabled {
+    opacity: 0.8;
+    text-decoration: none;
+}
+
+.lien-tuile.fini {
+    color: var(--vert);
+    text-decoration: none;
+}
+
+@media (max-width: 720px) {
+    .entete-stats {
+        margin-top: 24px;
+    }
+
+    .choix-periode {
+        width: 100%;
+    }
+
+    .choix-periode select {
+        flex: 1;
+    }
+}

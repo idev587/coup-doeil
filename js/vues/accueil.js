@@ -9,11 +9,23 @@ import { estAnalysee, ajouterALaFile, toutAnalyser, arreterLot, nombreRestant, p
 import { iconeCadence, ICONES } from '../icones.js';
 import { iconeCategorie } from '../categories.js';
 import { decouperOuverture } from '../ouvertures-fr.js';
+import { lireReglage, ecrireReglage } from '../stockage.js';
 
 
 let conteneur = null;
 let filtre = 'toutes';
 let chargementPlus = false;
+let chargementTout = false;
+
+// Les stats portent sur les N dernières parties (0 = toutes les parties chargées)
+let periode = lireReglage('periodeStats', 20);
+const CHOIX_PERIODES = [
+    { valeur: 10, nom: 'tes 10 dernières parties' },
+    { valeur: 20, nom: 'tes 20 dernières parties' },
+    { valeur: 50, nom: 'tes 50 dernières parties' },
+    { valeur: 100, nom: 'tes 100 dernières parties' },
+    { valeur: 0, nom: 'toutes tes parties' }
+];
 
 
 export function afficher(nouveauConteneur) {
@@ -144,56 +156,110 @@ function blocProfil() {
 
 
 function blocChiffres() {
+    // Les parties choisies : le filtre (Rapide, Blitz...) puis les N dernières
+    let liste = partiesFiltrees();
+    if (periode > 0) {
+        liste = liste.slice(0, periode);
+    }
+
     let victoires = 0;
     let nulles = 0;
     let defaites = 0;
-    for (let i = 0; i < etat.parties.length; i++) {
-        const r = etat.parties[i].resultat;
-        if (r === 'victoire') {
+    let somme = 0;
+    let analysees = 0;
+    let gaffes = 0;
+    let erreurs = 0;
+    let brillants = 0;
+
+    for (let i = 0; i < liste.length; i++) {
+        const partie = liste[i];
+        if (partie.resultat === 'victoire') {
             victoires++;
-        } else if (r === 'nulle') {
+        } else if (partie.resultat === 'nulle') {
             nulles++;
         } else {
             defaites++;
         }
-    }
 
-    // Précision moyenne et gaffes sur les 20 dernières parties analysées
-    let somme = 0;
-    let nombre = 0;
-    let gaffes = 0;
-    for (let i = 0; i < etat.parties.length && nombre < 20; i++) {
-        const partie = etat.parties[i];
-        const analyse = etat.analyses[partie.id];
         if (!estAnalysee(partie.id)) {
             continue;
         }
+        const analyse = etat.analyses[partie.id];
         const p = analyse.precision[partie.couleur];
         if (p !== null) {
             somme = somme + p;
-            nombre++;
-            gaffes = gaffes + (analyse.compte[partie.couleur].gaffe || 0);
+            analysees++;
+            const compte = analyse.compte[partie.couleur];
+            gaffes = gaffes + (compte.gaffe || 0);
+            erreurs = erreurs + (compte.erreur || 0);
+            brillants = brillants + (compte.brillant || 0);
         }
     }
 
+    // Précision moyenne
     let precision = '–';
-    let gaffesParPartie = '–';
-    if (nombre > 0) {
-        precision = (somme / nombre).toFixed(1);
-        gaffesParPartie = (gaffes / nombre).toFixed(1);
+    let couleur = '';
+    if (analysees > 0) {
+        const moyenne = somme / analysees;
+        precision = moyenne.toFixed(1);
+        couleur = ' style="color:' + couleurPrecision(moyenne) + '"';
+    }
+    let notePrecision = 'sur ' + analysees + ' partie' + (analysees > 1 ? 's' : '') + ' analysée' + (analysees > 1 ? 's' : '');
+    const manquantes = liste.length - analysees;
+    if (manquantes > 0) {
+        notePrecision = notePrecision + ' · <span class="manque">' + manquantes + ' à analyser</span>';
     }
 
+    // Gaffes et erreurs par partie
+    let gaffesParPartie = '–';
+    let noteGaffes = 'aucune partie analysée';
+    if (analysees > 0) {
+        gaffesParPartie = (gaffes / analysees).toFixed(1);
+        noteGaffes = (erreurs / analysees).toFixed(1) + ' erreur(s) par partie · ' + brillants + ' brillant' + (brillants > 1 ? 's' : '');
+    }
+
+    // Bilan
     const total = victoires + nulles + defaites;
     let pourcentage = 0;
     if (total > 0) {
         pourcentage = Math.round((victoires / total) * 100);
     }
 
-    return '<section class="tuiles">'
-        + '<div class="tuile carte-verre"><span class="tuile-titre">Précision moyenne</span><b class="tuile-valeur degrade-texte">' + precision + '</b><span class="tuile-note">' + nombre + ' parties analysées</span></div>'
-        + '<div class="tuile carte-verre"><span class="tuile-titre">Bilan</span><b class="tuile-valeur">' + pourcentage + ' %</b><span class="tuile-note"><i class="v">' + victoires + ' V</i> · <i class="n">' + nulles + ' N</i> · <i class="d">' + defaites + ' D</i></span></div>'
-        + '<div class="tuile carte-verre"><span class="tuile-titre">Gaffes par partie</span><b class="tuile-valeur">' + gaffesParPartie + '</b><span class="tuile-note">sur tes dernières parties</span></div>'
-        + '<div class="tuile carte-verre"><span class="tuile-titre">Parties chargées</span><b class="tuile-valeur">' + total + '</b><span class="tuile-note">' + etat.moisCharges + ' mois</span></div>'
+    // Nombre de parties (et tout l'historique à charger ?)
+    let noteParties = 'sur ' + etat.parties.length + ' chargées · ' + etat.moisCharges + ' mois';
+    if (etat.moisCharges < etat.listeMois.length) {
+        let texte = 'Charger tout l\'historique';
+        if (chargementTout) {
+            texte = 'Chargement… ' + etat.moisCharges + ' / ' + etat.listeMois.length + ' mois';
+        }
+        noteParties = noteParties + '<button class="lien-tuile" id="tout-charger"' + (chargementTout ? ' disabled' : '') + '>' + texte + '</button>';
+    } else if (etat.listeMois.length > 0) {
+        noteParties = noteParties + '<span class="lien-tuile fini">Tout ton historique est chargé</span>';
+    }
+
+    // Le titre : quel filtre et combien de parties
+    let nomFiltre = 'Toutes les cadences';
+    if (filtre !== 'toutes') {
+        nomFiltre = NOMS_CADENCES[filtre] || filtre;
+    }
+    let options = '';
+    for (let i = 0; i < CHOIX_PERIODES.length; i++) {
+        const choix = CHOIX_PERIODES[i];
+        options = options + '<option value="' + choix.valeur + '"' + (choix.valeur === periode ? ' selected' : '') + '>' + choix.nom + '</option>';
+    }
+
+    return '<div class="entete-stats">'
+        + '<div class="stats-titre"><h2>Tes stats</h2>'
+        + '<span class="puce-cadence">' + (filtre !== 'toutes' ? iconeCadence(filtre) : '') + nomFiltre + '</span></div>'
+        + '<label class="choix-periode"><span>Sur</span>'
+        + '<select id="choix-periode" aria-label="Nombre de parties pour les stats">' + options + '</select>'
+        + '<span class="fleche-choix">▾</span></label>'
+        + '</div>'
+        + '<section class="tuiles">'
+        + '<div class="tuile carte-verre"><span class="tuile-titre">Précision moyenne</span><b class="tuile-valeur"' + couleur + '>' + precision + '</b><span class="tuile-note">' + notePrecision + '</span></div>'
+        + '<div class="tuile carte-verre"><span class="tuile-titre">Victoires</span><b class="tuile-valeur">' + pourcentage + ' %</b><span class="tuile-note"><i class="v">' + victoires + ' V</i> · <i class="n">' + nulles + ' N</i> · <i class="d">' + defaites + ' D</i></span></div>'
+        + '<div class="tuile carte-verre"><span class="tuile-titre">Gaffes par partie</span><b class="tuile-valeur">' + gaffesParPartie + '</b><span class="tuile-note">' + noteGaffes + '</span></div>'
+        + '<div class="tuile carte-verre"><span class="tuile-titre">Parties</span><b class="tuile-valeur">' + total + '</b><span class="tuile-note">' + noteParties + '</span></div>'
         + '</section>';
 }
 
@@ -266,10 +332,14 @@ function blocToutAnalyser() {
     }
 
     // c) Tout est fait
+    let conseil = 'Tout ton historique est chargé et analysé.';
+    if (etat.moisCharges < etat.listeMois.length) {
+        conseil = 'Pour en avoir plus, charge des parties plus anciennes (tuile « Parties » ou en bas de la liste).';
+    }
     return '<section class="bandeau-lot carte-verre fini">'
         + '<div class="lot-icone lot-icone-ok">' + ICONES.coche + '</div>'
-        + '<div class="lot-infos"><b>Toutes tes parties sont analysées</b>'
-        + '<span>Charge des parties plus anciennes en bas de la liste pour en avoir plus.</span></div>'
+        + '<div class="lot-infos"><b>Toutes ces parties sont analysées</b>'
+        + '<span>' + conseil + '</span></div>'
         + '</section>';
 }
 
@@ -472,6 +542,41 @@ function brancherClics() {
             evenement.preventDefault();
             evenement.stopPropagation();
             ajouterALaFile(boutons[i].getAttribute('data-analyser'), true);
+        });
+    }
+
+    // Le nombre de parties pour les stats (10, 20, 50, 100 ou toutes)
+    const choixPeriode = conteneur.querySelector('#choix-periode');
+    if (choixPeriode) {
+        choixPeriode.addEventListener('change', function () {
+            periode = parseInt(choixPeriode.value);
+            ecrireReglage('periodeStats', periode);
+            dessiner();
+        });
+    }
+
+    // Charger tous les mois chez chess.com (tout l'historique)
+    const toutCharger = conteneur.querySelector('#tout-charger');
+    if (toutCharger) {
+        toutCharger.addEventListener('click', async function () {
+            if (chargementTout) {
+                return;
+            }
+            chargementTout = true;
+            dessiner();
+            try {
+                while (etat.moisCharges < etat.listeMois.length) {
+                    const avant = etat.moisCharges;
+                    await etat.actions.chargerPlusDeMois();
+                    if (etat.moisCharges === avant) {
+                        break;
+                    }
+                }
+            } catch (erreur) {
+                console.error(erreur);
+            }
+            chargementTout = false;
+            dessiner();
         });
     }
 
