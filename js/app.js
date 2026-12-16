@@ -236,6 +236,13 @@ function afficherPage() {
     } else if (morceaux[0] === 'ouvertures') {
         page = pageOuvertures;
         onglet = 'ouvertures';
+        // #/ouvertures/catalogue et #/ouvertures/catalogue/<id>
+        if (morceaux[1]) {
+            parametre = morceaux[1];
+        }
+        if (morceaux[2]) {
+            parametre2 = decodeURIComponent(morceaux[2]);
+        }
     } else if (morceaux[0] === 'erreurs') {
         page = pageErreurs;
         onglet = 'erreurs';

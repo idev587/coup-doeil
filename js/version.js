@@ -5,7 +5,7 @@
 //  (sinon un onglet resté ouvert garderait l'ancien code).
 // =============================================================
 
-export const VERSION = '10';
+export const VERSION = '11';
 
 // Les fichiers à rafraîchir quand une nouvelle version sort
 export const FICHIERS = [
@@ -14,8 +14,10 @@ export const FICHIERS = [
     'data/book.json',
     'vendor/chess.js',
     'js/analyse.js',
+    'js/analyse-ouvertures.js',
     'js/api.js',
     'js/app.js',
+    'js/catalogue.js',
     'js/categories.js',
     'js/echiquier.js',
     'js/etat.js',

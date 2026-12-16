@@ -10,6 +10,8 @@ Le bilan de tes parties **chess.com**, analysées **gratuitement** par **Stockfi
 
 - **Analyse automatique** : à chaque visite, tes nouvelles parties sont analysées toutes seules
 - **Tes stats par cadence** : précision moyenne, victoires, gaffes et erreurs par partie, qui suivent le filtre (Rapide, Blitz…) et le choix « 10, 20, 50, 100 dernières parties ou toutes »; un lien charge tout ton historique chess.com
+- **Catalogue d'ouvertures** : 8 ouvertures conseillées (française, Caro-Kann, 1...e5, gambit dame refusé avec les Noirs; italienne, 2.c3 contre la sicilienne, Londres, gambit dame avec les Blancs), avec les idées, les variantes selon le coup de l'adversaire, la ligne sur l'échiquier et un **mode entraînement**
+- **Mes ouvertures** : par ouverture puis par variante, ton score, la **théorie suivie** (où tu en es sorti et le coup théorique) et ta précision sur tes 10 premiers coups; clic sur une variante = tes parties
 - **Tout analyser** : un bouton sur l'accueil met toutes tes parties chargées dans la file d'analyse (avec la progression et un bouton Arrêter)
 - **Coups classés** avec les mêmes noms que chess.com : Brillant, Excellent, Meilleur, Très bien, Bon, Théorique, Imprécision, Erreur, Occasion ratée, Gaffe
 - **Un coach hibou** qui explique chaque coup dans une bulle, avec les boutons **Meilleur coup** et **Réessayer** (trouve toi-même un meilleur coup)

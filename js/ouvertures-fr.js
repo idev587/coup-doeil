@@ -141,3 +141,78 @@ export function nomDepuisLienChessCom(lien) {
 
     return texte.split('-').join(' ');
 }
+
+
+// Les noms de variantes les plus courants, en français.
+// (Si on ne connaît pas le nom, on garde l'anglais de lichess.)
+const VARIANTES = {
+    "Knight Variation": 'Variante du cavalier',
+    "Two Knights Variation": 'Variante des deux cavaliers',
+    "Two Knights Attack": 'Attaque des deux cavaliers',
+    "Two Knights Defense": 'Défense des deux cavaliers',
+    "Queen's Knight": 'Cavalier dame',
+    "Advance Variation": "Variante d'avance",
+    "Exchange Variation": "Variante d'échange",
+    "Classical Variation": 'Variante classique',
+    "Classical Defense": 'Défense classique',
+    "Main Line": 'Ligne principale',
+    "Normal Variation": 'Variante normale',
+    "Tarrasch Variation": 'Variante Tarrasch',
+    "Winawer Variation": 'Variante Winawer',
+    "Steinitz Variation": 'Variante Steinitz',
+    "Rubinstein Variation": 'Variante Rubinstein',
+    "MacCutcheon Variation": 'Variante MacCutcheon',
+    "King's Indian Attack": 'Attaque est-indienne',
+    "Chigorin Variation": 'Variante Tchigorine',
+    "La Bourdonnais Variation": 'Variante La Bourdonnais',
+    "Steiner Variation": 'Variante Steiner',
+    "Franco-Sicilian Defense": 'Défense franco-sicilienne',
+    "Panov Attack": 'Attaque Panov',
+    "Panov-Botvinnik Attack": 'Attaque Panov-Botvinnik',
+    "Alapin Variation": 'Variante Alapin',
+    "Smith-Morra Gambit": 'Gambit Smith-Morra',
+    "Najdorf Variation": 'Variante Najdorf',
+    "Dragon Variation": 'Variante du dragon',
+    "Closed": 'Fermée',
+    "Open": 'Ouverte',
+    "Giuoco Piano": 'Giuoco piano',
+    "Giuoco Pianissimo": 'Giuoco pianissimo',
+    "Evans Gambit": 'Gambit Evans',
+    "Fried Liver Attack": 'Attaque du foie frit',
+    "Berlin Defense": 'Défense berlinoise',
+    "Morphy Defense": 'Défense Morphy',
+    "Accelerated London System": 'Système de Londres accéléré',
+    "London System": 'Système de Londres',
+    "Wayward Queen Attack": 'Attaque de la dame (coup du berger)',
+    "Mieses Variation": 'Variante Mieses',
+    "Spanish Variation": 'Variante espagnole',
+    "Symmetrical Variation": 'Variante symétrique',
+    "Hungarian Defense": 'Défense hongroise',
+    "Paulsen Attack": 'Attaque Paulsen',
+    "Modern Variation": 'Variante moderne',
+    "Fianchetto Variation": 'Variante en fianchetto',
+    "Czech Variation": 'Variante tchèque',
+    "Tartakower Defense": 'Défense Tartakower',
+    "Harrwitz Attack": 'Attaque Harrwitz',
+    "Colle System": 'Système Colle',
+    "Zukertort Variation": 'Variante Zukertort'
+};
+
+
+// "Advance Variation, Paulsen Attack" -> "Variante d'avance, attaque Paulsen"
+export function traduireVariante(variante) {
+    if (!variante) {
+        return '';
+    }
+    const morceaux = variante.split(',');
+    const traduits = [];
+    for (let i = 0; i < morceaux.length; i++) {
+        const texte = morceaux[i].trim();
+        let fr = VARIANTES[texte] || texte;
+        if (i > 0 && VARIANTES[texte]) {
+            fr = fr.charAt(0).toLowerCase() + fr.slice(1);
+        }
+        traduits.push(fr);
+    }
+    return traduits.join(', ');
+}
