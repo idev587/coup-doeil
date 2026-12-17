@@ -15,7 +15,7 @@ import { Chess } from '../../vendor/chess.js';
 import { etat, echapper } from '../etat.js';
 import { decouperOuverture, traduireVariante } from '../ouvertures-fr.js';
 import { couleurPrecision, formaterDate } from './accueil.js';
-import { CATALOGUE, GUIDE_NOIRS, trouverDansCatalogue, catalogueDeLaFamille } from '../catalogue.js';
+import { CATALOGUE, GUIDE_NOIRS, COMPRENDRE, trouverDansCatalogue, catalogueDeLaFamille } from '../catalogue.js';
 import { analyserOuverture, ecrireLigne } from '../analyse-ouvertures.js';
 import { dessinerEchiquier, caseSousLePoint, imagePiece } from '../echiquier.js';
 import { jouerSon, sonDuCoup } from '../sons.js';
@@ -41,7 +41,8 @@ let fiche = null;               // l'ouverture du catalogue
 let lignes = [];                // toutes ses variantes (les essentielles + celles de lichess)
 let chargementLignes = false;
 let ligne = null;               // la variante choisie
-let mode = 'apprendre';         // 'apprendre' ou 'entrainement'
+let mode = 'comprendre';        // 'comprendre', 'apprendre' ou 'entrainement'
+let demoActive = null;           // l'exemple de « Comprendre » montré sur l'échiquier
 let indexCoup = 0;              // le coup affiché (mode apprendre)
 let recherche = '';             // le texte de la recherche
 const groupesOuverts = {};      // les groupes de variantes ouverts
@@ -74,7 +75,7 @@ export function afficher(nouveauConteneur, parametre, parametre2) {
 
     if (!ecouteClavier) {
         ecouteClavier = function (evenement) {
-            if (page !== 'fiche' || mode !== 'apprendre' || !ligne) {
+            if (page !== 'fiche' || mode === 'entrainement' || !ligne) {
                 return;
             }
             if (evenement.target && evenement.target.tagName === 'INPUT') {
@@ -680,7 +681,8 @@ function lireNom(nomEn) {
 // Les essentielles (le catalogue) + toutes les variantes nommées (fichier data/variantes)
 function ouvrirFiche(nouvelle) {
     fiche = nouvelle;
-    mode = 'apprendre';
+    mode = 'comprendre';
+    demoActive = null;
     entrainement = null;
     recherche = '';
     lignes = [];
@@ -703,6 +705,9 @@ function ouvrirFiche(nouvelle) {
         });
     }
     choisirLigne(lignes[0]);
+    if (COMPRENDRE[fiche.id]) {
+        montrerDemo('base');
+    }
 
     // b) Toutes les variantes nommées
     chargementLignes = true;
@@ -987,8 +992,9 @@ function dessinerFiche() {
         + '<div><div class="fiche-titre"><span class="pion-' + (fiche.couleur === 'w' ? 'blanc' : 'noir') + '"></span>' + echapper(fiche.nom) + '</div>'
         + '<div class="fiche-sous-titre">' + (fiche.couleur === 'w' ? 'Avec les Blancs' : 'Avec les Noirs') + ' · ' + echapper(fiche.style) + '</div></div>'
         + '</div>'
-        + '<div class="onglets-fiche">'
-        + '<button class="' + (mode === 'apprendre' ? 'actif' : '') + '" data-action-fiche="apprendre">' + ICONES.livre + 'Apprendre</button>'
+        + '<div class="onglets-fiche trois">'
+        + '<button class="' + (mode === 'comprendre' ? 'actif' : '') + '" data-action-fiche="comprendre">' + ICONES.ampoule + 'Comprendre</button>'
+        + '<button class="' + (mode === 'apprendre' ? 'actif' : '') + '" data-action-fiche="apprendre">' + ICONES.livre + 'Variantes</button>'
         + '<button class="' + (mode === 'entrainement' ? 'actif' : '') + '" data-action-fiche="entrainement">' + ICONES.cible + 'S\'entraîner</button>'
         + '</div>'
         + '<div class="fiche-corps" id="fiche-corps">'
@@ -1040,7 +1046,7 @@ function dessinerPlateauFiche(animer) {
     }
 
     // La flèche jaune : le coup suivant de la ligne (ou le bon coup à l'entraînement)
-    if (mode === 'apprendre') {
+    if (mode !== 'entrainement') {
         if (indexCoup < ligne.coups.length) {
             const jeu = new Chess(pos.fen);
             const suivant = jeu.move(ligne.coups[indexCoup]);
@@ -1086,7 +1092,7 @@ function dessinerPlateauFiche(animer) {
     // Sous l'échiquier : les boutons
     const controles = conteneur.querySelector('#controles-fiche');
     if (controles) {
-        if (mode === 'apprendre') {
+        if (mode !== 'entrainement') {
             const total = ligne.coups.length;
             controles.innerHTML = '<button class="bouton-rond" data-aller-fiche="debut" title="Début"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.debut + '</button>'
                 + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="precedent" title="Coup précédent (←)"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.precedent + '</button>'
@@ -1094,7 +1100,9 @@ function dessinerPlateauFiche(animer) {
                 + '<button class="bouton-rond" data-aller-fiche="fin" title="Fin"' + (indexCoup >= total ? ' disabled' : '') + '>' + ICONES.fin + '</button>';
         } else if (entrainement && entrainement.fini) {
             controles.innerHTML = '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>'
-                + '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span>Variante suivante</span></button>';
+                + (ligne.demo
+                    ? '<button class="bouton-pied bouton-pied-fort" data-action-fiche="comprendre">' + ICONES.ampoule + '<span>Retour à Comprendre</span></button>'
+                    : '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span>Variante suivante</span></button>');
         } else {
             controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.attendu ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
                 + '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>';
@@ -1152,6 +1160,20 @@ function faireActionFiche(action) {
         arreterMinuterie();
         mode = 'apprendre';
         selection = null;
+        // Si l'échiquier montrait un exemple de « Comprendre », on revient aux variantes
+        if (lignes.indexOf(ligne) === -1) {
+            choisirLigne(lignes[0]);
+        }
+        dessinerFiche();
+        return;
+    }
+    if (action === 'comprendre') {
+        arreterMinuterie();
+        mode = 'comprendre';
+        selection = null;
+        if (!demoActive) {
+            montrerDemo('base');
+        }
         dessinerFiche();
         return;
     }
@@ -1172,7 +1194,7 @@ function etiquettesCoups() {
         }
         const estMonCoup = (i % 2 === 0 ? 'w' : 'b') === fiche.couleur;
         let classe = 'etiquette-coup-fiche';
-        if (i === indexCoup - 1 && mode === 'apprendre') {
+        if (i === indexCoup - 1 && mode !== 'entrainement') {
             classe = classe + ' actif';
         }
         if (estMonCoup) {
@@ -1194,6 +1216,10 @@ function etiquettesCoups() {
 function dessinerHautFiche() {
     const zone = conteneur.querySelector('#fiche-haut');
     if (!zone) {
+        return;
+    }
+    if (mode === 'comprendre') {
+        dessinerComprendre(zone);
         return;
     }
     const maitrise = lireMaitrise(fiche.id);
@@ -1261,9 +1287,206 @@ function dessinerHautFiche() {
     const etiquettes = zone.querySelectorAll('[data-coup-fiche]');
     for (let i = 0; i < etiquettes.length; i++) {
         etiquettes[i].addEventListener('click', function () {
-            if (mode !== 'apprendre') {
+            if (mode === 'entrainement') {
                 return;
             }
+            indexCoup = parseInt(etiquettes[i].getAttribute('data-coup-fiche'));
+            dessinerPlateauFiche(false);
+            dessinerHautFiche();
+        });
+    }
+}
+
+
+// =============================================================
+//  L'onglet « Comprendre » : la théorie pratique
+// =============================================================
+
+// Retrouve un exemple de « Comprendre » par son nom ('base', 'autre-2', 'punir-0', 'eviter-1', 'eviter-1-bonne')
+function trouverDemo(id) {
+    const c = COMPRENDRE[fiche.id];
+    if (!c) {
+        return null;
+    }
+    if (id === 'base') {
+        return { titre: c.base.titreLigne, coups: c.base.ligne, depart: c.base.ligne.split(' ').length };
+    }
+    const morceaux = id.split('-');
+    const numero = parseInt(morceaux[1]);
+    if (morceaux[0] === 'autre') {
+        const a = c.autres[numero];
+        return { titre: 'Contre ' + a.si, coups: a.ligne, depart: 0 };
+    }
+    if (morceaux[0] === 'punir') {
+        const p = c.punir[numero];
+        return { titre: p.titre, coups: p.ligne, depart: p.depart };
+    }
+    if (morceaux[0] === 'eviter') {
+        const e = c.eviter[numero];
+        if (morceaux[2] === 'bonne') {
+            return { titre: 'La bonne ligne · ' + e.titre, coups: e.bonneLigne, depart: e.depart };
+        }
+        return { titre: e.titre, coups: e.ligne, depart: e.depart };
+    }
+    return null;
+}
+
+
+// Une ligne « exemple » au même format que les variantes
+function ligneDeDemo(id, demo) {
+    const coups = demo.coups.split(' ');
+    return {
+        cle: 'c:' + demo.coups,
+        essentielle: true,
+        demo: id,
+        nomFr: demo.titre,
+        nomEn: '',
+        groupe: 'Comprendre',
+        titre: demo.titre,
+        coups: coups,
+        theorie: coups.length,
+        suite: 'catalogue',
+        si: '',
+        idee: ''
+    };
+}
+
+
+// Montre un exemple sur l'échiquier
+function montrerDemo(id) {
+    const demo = trouverDemo(id);
+    if (!demo || !demo.coups) {
+        return;
+    }
+    demoActive = id;
+    ligne = ligneDeDemo(id, demo);
+    indexCoup = Math.min(demo.depart || 0, ligne.coups.length);
+}
+
+
+// Les boutons d'un exemple : Voir (et S'entraîner)
+function boutonsDemo(id, texteVoir, idEntrainement) {
+    let html = '<div class="boutons-demo">'
+        + '<button class="bouton-demo' + (demoActive === id ? ' actif' : '') + '" data-demo="' + id + '">' + ICONES.oeil + texteVoir + '</button>';
+    if (idEntrainement) {
+        html = html + '<button class="bouton-demo fort" data-entrainer-demo="' + idEntrainement + '">' + ICONES.cible + 'S\'entraîner</button>';
+    }
+    html = html + '</div>';
+    // L'exemple choisi : ses coups, cliquables
+    if (demoActive === id || demoActive === idEntrainement) {
+        html = html + '<div class="etiquettes-coups-fiche demo">' + etiquettesCoups() + '</div>';
+    }
+    return html;
+}
+
+
+function dessinerComprendre(zone) {
+    const corps = conteneur.querySelector('#fiche-corps');
+    const defilement = corps ? corps.scrollTop : 0;
+    const c = COMPRENDRE[fiche.id];
+    if (!c) {
+        zone.innerHTML = '<p class="discret">Pas encore de théorie pratique pour cette ouverture.</p>';
+        return;
+    }
+
+    let html = '<div class="comprendre">';
+
+    // 1) La base
+    html = html + '<section class="bloc-comp">'
+        + '<h3><span class="num-comp">1</span>La base à retenir</h3><ul class="points-comp">';
+    for (let i = 0; i < c.base.points.length; i++) {
+        html = html + '<li>' + echapper(c.base.points[i]) + '</li>';
+    }
+    html = html + '</ul>' + boutonsDemo('base', echapper(c.base.titreLigne), null) + '</section>';
+
+    // 2) Si l'adversaire commence autrement
+    html = html + '<section class="bloc-comp">'
+        + '<h3><span class="num-comp">2</span>' + (fiche.couleur === 'b' ? 'Si l\'adversaire commence autrement' : 'Si les Noirs répondent autre chose') + '</h3>';
+    for (let i = 0; i < c.autres.length; i++) {
+        const a = c.autres[i];
+        html = html + '<div class="ligne-autre">'
+            + '<div class="la-si">' + echapper(a.si) + '</div>'
+            + '<div class="la-faire">' + echapper(a.faire) + (a.ligne ? boutonsDemo('autre-' + i, 'Voir', null) : '') + '</div>'
+            + '</div>';
+    }
+    html = html + '</section>';
+
+    // 3) Le plan
+    html = html + '<section class="bloc-comp">'
+        + '<h3><span class="num-comp">3</span>Le plan pour la suite de la partie</h3><ul class="points-comp">';
+    for (let i = 0; i < c.plan.length; i++) {
+        html = html + '<li>' + echapper(c.plan[i]) + '</li>';
+    }
+    html = html + '</ul></section>';
+
+    // 4) Ton style
+    html = html + '<section class="bloc-comp ton-style">'
+        + '<h3><span class="num-comp">4</span>Ton style dans cette ouverture</h3>'
+        + '<p class="rappel-style">Ton style : tu prends le centre, tu roques d\'un côté, tu gardes les pions devant ton roi et tu pousses ceux de l\'autre côté pour attaquer.</p>'
+        + '<ul class="points-comp">';
+    for (let i = 0; i < c.style.length; i++) {
+        html = html + '<li>' + echapper(c.style[i]) + '</li>';
+    }
+    html = html + '</ul></section>';
+
+    // 5) Punir les erreurs de l'adversaire
+    html = html + '<section class="bloc-comp">'
+        + '<h3><span class="num-comp">5</span>Punir les erreurs de l\'adversaire</h3>';
+    for (let i = 0; i < c.punir.length; i++) {
+        const p = c.punir[i];
+        html = html + '<div class="carte-comp bonne">'
+            + '<b>' + echapper(p.titre) + '</b><p>' + echapper(p.texte) + '</p>'
+            + boutonsDemo('punir-' + i, 'Voir', 'punir-' + i)
+            + '</div>';
+    }
+    html = html + '</section>';
+
+    // 6) Les pièges à éviter
+    html = html + '<section class="bloc-comp">'
+        + '<h3><span class="num-comp">6</span>Les pièges à éviter</h3>';
+    for (let i = 0; i < c.eviter.length; i++) {
+        const e = c.eviter[i];
+        html = html + '<div class="carte-comp danger">'
+            + '<b>' + echapper(e.titre) + '</b><p>' + echapper(e.texte) + '</p>'
+            + (e.ligne ? boutonsDemo('eviter-' + i, 'Voir le piège', e.bonneLigne ? 'eviter-' + i + '-bonne' : null) : '')
+            + '</div>';
+    }
+    html = html + '</section></div>';
+
+    zone.innerHTML = html;
+    if (corps) {
+        corps.scrollTop = defilement;
+    }
+
+    // Voir un exemple sur l'échiquier
+    const voirs = zone.querySelectorAll('[data-demo]');
+    for (let i = 0; i < voirs.length; i++) {
+        voirs[i].addEventListener('click', function () {
+            montrerDemo(voirs[i].getAttribute('data-demo'));
+            dessinerPlateauFiche(false);
+            dessinerHautFiche();
+            if (window.innerWidth <= 1020) {
+                conteneur.querySelector('.colonne-plateau-fiche').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
+
+    // S'entraîner sur un exemple (la punition, ou la bonne ligne d'un piège)
+    const entrainer = zone.querySelectorAll('[data-entrainer-demo]');
+    for (let i = 0; i < entrainer.length; i++) {
+        entrainer[i].addEventListener('click', function () {
+            montrerDemo(entrainer[i].getAttribute('data-entrainer-demo'));
+            mode = 'entrainement';
+            commencerEntrainement();
+            if (window.innerWidth <= 1020) {
+                conteneur.querySelector('.colonne-plateau-fiche').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
+
+    const etiquettes = zone.querySelectorAll('[data-coup-fiche]');
+    for (let i = 0; i < etiquettes.length; i++) {
+        etiquettes[i].addEventListener('click', function () {
             indexCoup = parseInt(etiquettes[i].getAttribute('data-coup-fiche'));
             dessinerPlateauFiche(false);
             dessinerHautFiche();
@@ -1331,6 +1554,10 @@ function elementLigne(l, maitrise) {
 function dessinerListeFiche() {
     const zone = conteneur.querySelector('#fiche-liste');
     if (!zone) {
+        return;
+    }
+    if (mode === 'comprendre') {
+        zone.innerHTML = '';
         return;
     }
     const corps = conteneur.querySelector('#fiche-corps');

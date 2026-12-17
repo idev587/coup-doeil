@@ -5819,3 +5819,196 @@ button:disabled {
         padding: 0 5px;
     }
 }
+
+
+/* =============================================================
+   Fiche : l'onglet « Comprendre » (la théorie pratique)
+   ============================================================= */
+.onglets-fiche.trois {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.onglets-fiche.trois button {
+    padding: 12px 6px;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.comprendre {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.bloc-comp h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+
+.num-comp {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--degrade);
+    color: #070a12;
+    font-size: 14px;
+    font-weight: 900;
+}
+
+.points-comp {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--texte-2);
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+.points-comp li {
+    margin: 6px 0;
+}
+
+.points-comp li::marker {
+    color: var(--violet);
+}
+
+.boutons-demo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.bouton-demo {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--bord-fort);
+    color: var(--texte);
+    font-size: 14.5px;
+    font-weight: 700;
+    transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.bouton-demo:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.bouton-demo:active {
+    transform: scale(0.97);
+}
+
+.bouton-demo.actif {
+    border-color: rgba(255, 197, 61, 0.7);
+    background: rgba(255, 197, 61, 0.14);
+    color: #ffe2a0;
+}
+
+.bouton-demo.fort {
+    background: var(--degrade);
+    border-color: transparent;
+    color: #070a12;
+    font-weight: 800;
+}
+
+.etiquettes-coups-fiche.demo {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.ligne-autre {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--bord);
+}
+
+.ligne-autre:first-of-type {
+    border-top: none;
+    padding-top: 2px;
+}
+
+.la-si {
+    color: #ffd36b;
+    font-weight: 800;
+    font-size: 15px;
+}
+
+.la-faire {
+    color: var(--texte-2);
+    font-size: 15px;
+}
+
+.la-faire .boutons-demo {
+    margin-top: 8px;
+}
+
+.ton-style {
+    padding: 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(139, 123, 255, 0.16), rgba(34, 211, 238, 0.08));
+    border: 1px solid rgba(139, 123, 255, 0.4);
+}
+
+.rappel-style {
+    margin: 0 0 6px;
+    color: #d4ceff;
+    font-size: 14.5px;
+    font-style: italic;
+}
+
+.carte-comp {
+    padding: 13px 14px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    border: 1px solid var(--bord-fort);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.carte-comp b {
+    font-size: 15.5px;
+}
+
+.carte-comp p {
+    margin: 5px 0 0;
+    color: var(--texte-2);
+    font-size: 15px;
+}
+
+.carte-comp.bonne {
+    border-left: 4px solid var(--vert);
+}
+
+.carte-comp.danger {
+    border-left: 4px solid var(--rouge);
+}
+
+@media (max-width: 720px) {
+    .onglets-fiche.trois button {
+        font-size: 14px;
+        padding: 11px 4px;
+    }
+
+    .onglets-fiche.trois button .icone {
+        display: none;
+    }
+
+    .ligne-autre {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+}

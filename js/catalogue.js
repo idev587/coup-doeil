@@ -580,3 +580,294 @@ export const GUIDE_NOIRS = [
         fiche: null
     }
 ];
+
+
+// -------------------------------------------------------------
+//  « COMPRENDRE » : la théorie pratique de chaque ouverture
+//  base   : ce qu'il faut retenir (et la position que tu vises)
+//  autres : quoi faire si l'adversaire commence autrement
+//  plan   : comment continuer au milieu de partie
+//  style  : ton style (roquer d'un côté, pousser les pions de l'autre)
+//  punir  : les erreurs de l'adversaire et comment en profiter
+//  eviter : les pièges où tu ne dois pas tomber (+ la bonne ligne)
+//  depart : combien de coups montrer au début sur l'échiquier
+//  Chaque ligne a été vérifiée avec chess.js et Stockfish.
+// -------------------------------------------------------------
+export const COMPRENDRE = {
+
+    'caro-kann': {
+        base: {
+            points: [
+                'Tes 2 coups de base : ...c6 puis ...d5. Le pion c6 soutient d5, et tu attaques e4 tout de suite.',
+                'LA règle de la Caro-Kann : ton fou c8 sort AVANT ...e6 (en f5 le plus souvent, sinon en g4). Dans la française, il reste enfermé ; ici, non.',
+                'Ensuite, ta « maison » : ...e6, ...Nd7, ...Ngf6, le fou f8 en d6 ou e7, puis roque.',
+                'Tes pions c6, d5 et e6 forment un toit très solide : peu de faiblesses, et souvent une finale meilleure pour toi.'
+            ],
+            ligne: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 Nf3 Nd7 Bd3 Bxd3 Qxd3 e6 O-O Ngf6',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1.d4', faire: 'Ce n\'est plus une Caro-Kann : joue sa « cousine », la défense slave (1...d5 et ...c6). Même idée : c6 soutient d5 et ton fou sort en f5.', ligne: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5' },
+            { si: '1.d4 et 2.Bf4 (Londres)', faire: '...d5, ...Nf6 et ton fou en f5 comme dans la Caro, puis ...e6 et ...c6.', ligne: 'd4 d5 Bf4 Nf6 e3 Bf5 Nf3 e6 c4 c6' },
+            { si: '1.c4 (anglaise)', faire: '...c6 puis ...d5 : tu retrouves tes pions c6-d5.', ligne: 'c4 c6 Nf3 d5 e3 Nf6 Nc3 e6' },
+            { si: '1.Nf3, 1.e3, 1.d3, 1.g3', faire: 'Pas de théorie : ...d5, ...Nf6, ...c6, ton fou dehors (f5 ou g4), ...e6, roque.', ligne: 'Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4' },
+            { si: 'L\'italienne, le coup du berger…', faire: 'Impossibles contre toi : ils n\'existent qu\'après 1...e5. Avec 1...c6, c\'est toi qui choisis le terrain.', ligne: '' }
+        ],
+        plan: [
+            'Ton fou f5 (ou g6) surveille les cases blanches. S\'il s\'échange, pas grave : tes pions c6-e6 tiennent tout.',
+            'Quand ton roi est en sécurité : la cassure ...c5. Elle attaque d4 et ouvre la colonne c pour ta tour.',
+            'Contre l\'avance (3.e5) : vise la base de la chaîne blanche, le pion d4, avec ...c5, ...Nc6 et ...Qb6.',
+            'N\'aie pas peur des échanges : ta structure est saine, les finales sont souvent bonnes pour toi.'
+        ],
+        style: [
+            'Ton style marche très bien ici : roque côté roi, garde tes pions f7-g7-h7, et pousse ceux de l\'aile dame (...b5, ...c5, ...a5) pour ouvrir des colonnes.',
+            'Dans la variante classique, les Blancs roquent souvent côté dame : parfait, tes pions de l\'aile dame foncent directement vers leur roi.',
+            'Dans l\'avance, les Blancs ont de l\'espace à l\'aile roi (pion e5). Ne pousse pas ...g5 ou ...h5 près de ton roi : ton attaque, c\'est l\'aile dame.'
+        ],
+        punir: [
+            { titre: 'Le fou sort trop tôt (2.Bc4)', texte: '...d5 attaque le fou tout de suite : tu gagnes du temps et le centre.', ligne: 'e4 c6 Bc4 d5 exd5 cxd5 Bb3 Nf6 d4 Nc6', depart: 2 },
+            { titre: 'La dame sort trop tôt (2.Qf3 ou 2.Qh5)', texte: 'Joue ...d5 et développe en attaquant la dame (...Nf6) : chaque coup de dame est un coup de développement perdu pour lui.', ligne: 'e4 c6 Qh5 d5 exd5 Nf6 Qe2 cxd5', depart: 2 },
+            { titre: 'Dans l\'avance, il échange ton bon fou (4.Bd3)', texte: 'Prends : ...Bxd3. Sans ce fou, les cases blanches des Blancs sont faibles, et toi tu n\'as plus de « mauvais fou ».', ligne: 'e4 c6 d4 d5 e5 Bf5 Bd3 Bxd3 Qxd3 e6', depart: 6 },
+            { titre: 'Il chasse ton fou avec les pions (4.g4)', texte: 'Pas de panique : ...Be4, puis ...Bg6 et ...h5. Ses pions avancés deviennent des faiblesses devant son propre roi.', ligne: 'e4 c6 d4 d5 e5 Bf5 g4 Be4 f3 Bg6 h4 h5', depart: 6 }
+        ],
+        eviter: [
+            { titre: 'Le mat étouffé : 5.Qe2 Ngf6?? 6.Nd6#', texte: 'Avec la dame blanche en e2, ton pion e7 est cloué : il ne peut pas prendre en d6. Après 5.Qe2, joue 5...Ndf6 (l\'autre cavalier).', ligne: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6 Nd6#', depart: 8, bonneLigne: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ndf6' },
+            { titre: 'Jouer ...e6 avant de sortir ton fou', texte: 'Si tu joues ...e6 trop tôt, ton fou c8 est enfermé comme dans la française. Sors-le d\'abord en f5 ou g4.', ligne: 'e4 c6 d4 d5 e5 e6', depart: 5, bonneLigne: 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7' }
+        ]
+    },
+
+    'francaise': {
+        base: {
+            points: [
+                'Tes 2 coups de base : ...e6 puis ...d5. Tu attaques e4, et ton pion e6 protège d5.',
+                'Le coup clé : ...c5. Il attaque d4, la base de la chaîne de pions blanche (d4-e5).',
+                'Quand les Blancs poussent e5 : ...Nfd7 (ou ...Nc6), ...c5, ...Qb6 = la pression sur d4. Parfois ...f6 pour casser la pointe e5.',
+                'Ton souci : le fou c8 enfermé derrière e6. Solutions : ...b6 et ...Ba6, ou ...Bd7 puis ...Bb5, ou l\'échanger.'
+            ],
+            ligne: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6',
+            titreLigne: 'La position que tu vises (contre l\'avance)'
+        },
+        autres: [
+            { si: '1.d4', faire: '1...e6 puis ...d5 : ça devient un gambit dame refusé (les mêmes pions). Et si les Blancs jouent 2.e4, c\'est une française !', ligne: 'd4 e6 e4 d5' },
+            { si: '1.c4 (anglaise)', faire: '...e6 puis ...d5 : tu retrouves tes pions e6-d5.', ligne: 'c4 e6 Nc3 d5 d4 Nf6' },
+            { si: '1.Nf3, 1.g3, 1.d3', faire: '...d5, ...Nf6, ...e6, ...Be7, roque, puis ...c5.', ligne: 'Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7' },
+            { si: '1.e4 puis 2.d3 (attaque est-indienne)', faire: 'Joue quand même ...d5, puis fonce à l\'aile dame (voir la variante dans Apprendre).', ligne: 'e4 e6 d3 d5 Nd2 Nf6 Ngf3 c5' }
+        ],
+        plan: [
+            'Les deux chaînes de pions « pointent » vers une aile : la chaîne blanche (d4-e5) vers ton roi côté roi, la tienne (e6-d5) vers l\'aile dame. Les Blancs attaquent à l\'aile roi, toi à l\'aile dame.',
+            'Ouvre la colonne c (...cxd4) pour tes tours : ...Rc8, pression sur c3 et c2.',
+            'La pointe e5 gêne ton cavalier f6 : vise-la avec ...f6 quand tes pièces sont prêtes.',
+            'Le roque : souvent côté roi, mais si l\'attaque blanche arrive très vite là-bas, garde ton roi au centre ou roque côté dame.'
+        ],
+        style: [
+            'La française est faite pour ton style : roque côté roi et pousse les pions de l\'aile dame (...c5, ...b5, ...a5). C\'est exactement le plan de l\'ouverture.',
+            'Si les Blancs roquent côté dame, fonce avec ...b5-b4 et ...a5-a4 vers leur roi.',
+            'Ne pousse pas tes pions g et h si ton roi est côté roi : c\'est déjà là que les Blancs attaquent.'
+        ],
+        punir: [
+            { titre: 'Il prend en c5 (4.dxc5) dans l\'avance', texte: '...Nc6 puis ...Bxc5 : tu reprends le pion avec un beau développement, et la pointe e5 devient faible.', ligne: 'e4 e6 d4 d5 e5 c5 dxc5 Nc6 Nf3 Bxc5', depart: 6 },
+            { titre: 'Il ne défend pas d4 (4.Nf3 sans c3)', texte: '...cxd4 : son centre disparaît. Après les échanges, tes pions c6-d5-e6 contrôlent le centre.', ligne: 'e4 e6 d4 d5 e5 c5 Nf3 cxd4 Nxd4 Nc6 Nxc6 bxc6', depart: 6 },
+            { titre: 'Le fou sort trop tôt (2.Bc4)', texte: '...d5 attaque le fou et prend le centre avec gain de temps.', ligne: 'e4 e6 Bc4 d5 exd5 exd5 Bb3 Nf6', depart: 2 }
+        ],
+        eviter: [
+            { titre: 'Le piège de l\'avance : 7...Nxd4?? puis 9.Bb5+', texte: 'Prendre d4 avec le cavalier puis la dame perd ta dame : Bb5+ découvre la dame d1 sur ta dame d4. Joue 7...Bd7 à la place.', ligne: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Nxd4 Nxd4 Qxd4 Bb5+', depart: 13, bonneLigne: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Bd7' },
+            { titre: 'Le sacrifice du fou en h7 (Bxh7+)', texte: 'Quand ton cavalier f6 a été chassé en d7 et que tu as roqué côté roi, méfie-toi de Bd3 + Ng5 + Qh5 : le fou se sacrifie en h7 et la dame arrive. Garde un cavalier en f6 (ou un pion h6) au bon moment.', ligne: '', depart: 0 }
+        ]
+    },
+
+    'e5-noirs': {
+        base: {
+            points: [
+                '1...e5 : tu prends ta part du centre tout de suite, comme les Blancs.',
+                'Défends e5 avec ...Nc6, développe ...Nf6 et un fou (en c5 ou e7), puis roque.',
+                'Au début, ton point faible est f7 (défendu seulement par ton roi) : surveille les attaques Bc4 + Qh5 ou Ng5.'
+            ],
+            ligne: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O',
+            titreLigne: 'La position que tu vises (contre l\'italienne)'
+        },
+        autres: [
+            { si: '1.d4', faire: 'Joue 1...d5 (gambit dame refusé ou slave) : 1...e5 n\'existe que contre 1.e4.', ligne: 'd4 d5 c4 e6' },
+            { si: '1.c4 (anglaise)', faire: '1...e5 marche aussi : c\'est une sicilienne « à l\'envers ».', ligne: 'c4 e5 Nc3 Nf6 Nf3 Nc6' },
+            { si: '1.Nf3', faire: '1...d5 puis développement normal.', ligne: 'Nf3 d5 g3 Nf6 Bg2 e6' }
+        ],
+        plan: [
+            'Garde ton pion e5. Quand c\'est possible, la cassure ...d5 libère tout ton jeu.',
+            'Contre l\'italienne lente (c3, d3), joue ...a6 et ...Ba7 pour garder ton fou, puis ...h6 ou ...Ne7-g6.',
+            'Contre l\'espagnole, chasse le fou avec ...a6 et ...b5 : tu gagnes de l\'espace à l\'aile dame.'
+        ],
+        style: [
+            'Roque côté roi, puis attaque à l\'aile dame : ...a6, ...b5, ...c5 (surtout contre l\'espagnole).',
+            'Si les Blancs roquent côté dame (c\'est rare ici), pousse ...a5-a4 et ...b5 vers leur roi.'
+        ],
+        punir: [
+            { titre: 'Le coup du berger (2.Qh5)', texte: 'Défends e5 avec ...Nc6, bloque avec ...g6 AVANT de jouer ...Nf6, puis développe en chassant la dame.', ligne: 'e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6', depart: 2 },
+            { titre: 'L\'attaque Ng5 contre f7', texte: 'Réponds ...d5, et après exd5 joue ...Na5 (pas ...Nxd5) : le fou c4 est chassé et tu rattrapes ton retard.', ligne: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5', depart: 6 }
+        ],
+        eviter: [
+            { titre: 'Le mat du berger', texte: 'Si tu joues ...Nf6 alors que la dame h5 et le fou c4 visent f7 : Qxf7 est mat. Joue d\'abord ...g6 (ou ...Qe7).', ligne: 'e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#', depart: 4, bonneLigne: 'e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6' },
+            { titre: 'Le « foie frit » (Fried Liver)', texte: 'Après 4.Ng5 d5 5.exd5, reprendre avec le cavalier (5...Nxd5?) permet 6.Nxf7 ! et ton roi se fait attaquer. Joue 5...Na5.', ligne: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3', depart: 9, bonneLigne: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5' }
+        ]
+    },
+
+    'gambit-dame-refuse': {
+        base: {
+            points: [
+                '1...d5 puis ...e6 : les mêmes pions que dans ta française. Les plans se ressemblent.',
+                'Ne prends pas le pion c4 (sinon les Blancs prennent tout le centre avec e4).',
+                'Développe : ...Nf6, ...Be7, roque, puis ...b6 et ...Bb7, ou la cassure ...c5.'
+            ],
+            ligne: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1.e4', faire: 'Ta défense française (1...e6).', ligne: 'e4 e6 d4 d5' },
+            { si: '1.c4 (anglaise)', faire: '1...e6 puis ...d5 : souvent le même gambit dame refusé.', ligne: 'c4 e6 Nc3 d5 d4 Nf6' },
+            { si: '1.Nf3', faire: '1...d5, ...Nf6, ...e6 : le même schéma.', ligne: 'Nf3 d5 c4 e6 d4 Nf6' },
+            { si: '2.Bf4 (Londres)', faire: '...c5, ...Nc6, ...Qb6 : le fou f4 a quitté c1, le pion b2 n\'est plus défendu.', ligne: 'd4 d5 Bf4 c5 e3 Nc6 c3 Qb6' }
+        ],
+        plan: [
+            'Le fou c8 est ta pièce difficile : libère-le avec ...b6 et ...Bb7, ou avec les cassures ...c5 ou ...e5.',
+            'Après l\'échange (cxd5 exd5), les Blancs poussent souvent b4-b5 à l\'aile dame (« attaque minoritaire ») ; toi, joue à l\'aile roi : ...Ne4, ...f5 ou ...Nf8-g6.',
+            'Un bon moment pour ...dxc4 suivi de ...c5 : ça libère tout ton jeu.'
+        ],
+        style: [
+            'Roque côté roi. Si les Blancs roquent côté dame (rare), pousse ...b5, ...c5 et ...a5 vers leur roi.',
+            'Après l\'échange, la colonne e est ouverte : tour en e8, cavalier vers e4, et attaque à l\'aile roi.'
+        ],
+        punir: [
+            { titre: 'Le piège de l\'éléphant (6.Nxd5??)', texte: 'Les Blancs croient gagner un pion en d5, mais ...Nxd5 ! Si 7.Bxd8, alors ...Bb4+ et tu gagnes une pièce.', ligne: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8', depart: 10 }
+        ],
+        eviter: [
+            { titre: 'Garder le pion c4 à tout prix', texte: 'Si tu prends c4 et que tu le défends avec ...b5 et ...c6, la grande diagonale s\'ouvre : Qf3 attaque ta tour a8. Rends le pion et développe-toi.', ligne: 'd4 d5 c4 dxc4 e3 b5 a4 c6 axb5 cxb5 Qf3', depart: 4, bonneLigne: 'd4 d5 c4 dxc4 e3 Nf6 Bxc4 e6' }
+        ]
+    },
+
+    'italienne': {
+        base: {
+            points: [
+                '1.e4 e5 2.Nf3 Nc6 3.Bc4 : ton fou vise f7, le point faible des Noirs.',
+                'Plan calme et fort : c3 et d3, roque, Re1, puis d4 quand tout est prêt.',
+                'h3 empêche ...Bg4 (le clouage de ton cavalier f3).'
+            ],
+            ligne: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1...c5 (sicilienne)', faire: 'Ta sicilienne Alapin : 2.c3 puis d4 (voir sa fiche).', ligne: 'e4 c5 c3 d5 exd5 Qxd5 d4' },
+            { si: '1...e6 (française)', faire: 'La variante d\'avance : 2.d4 d5 3.e5, puis c3 et Nf3.', ligne: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3' },
+            { si: '1...c6 (Caro-Kann)', faire: 'L\'avance aussi : 2.d4 d5 3.e5, puis Nf3 et Be2.', ligne: 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2' },
+            { si: '1...d5 (scandinave)', faire: '2.exd5 Qxd5 3.Nc3 : tu développes en attaquant la dame.', ligne: 'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3' },
+            { si: '1...d6 ou 1...g6', faire: 'Prends le centre : d4, Nc3, Nf3, Be2, roque.', ligne: 'e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O' }
+        ],
+        plan: [
+            'Le coup d4 (soutenu par c3) ouvre le centre au bon moment : prépare-le avec Re1 et Nbd2.',
+            'Ton cavalier b1 voyage : Nbd2, Nf1, puis Ng3 ou Ne3 vers l\'aile roi.',
+            'Si les Noirs jouent mal, Ng5 et Qf3 ou Qh5 contre f7 ; sinon, la manœuvre Nf1-g3-f5.'
+        ],
+        style: [
+            'Roque côté roi, puis pousse les pions de l\'aile dame (a4, b4) pour gagner de l\'espace : c\'est ton style.',
+            'Si les Noirs roquent côté dame, fonce avec a4-a5 et b4-b5 vers leur roi.'
+        ],
+        punir: [
+            { titre: 'Le mat de Légal', texte: 'Si les Noirs clouent ton cavalier (...Bg4) puis jouent mal, Nxe5 ! sacrifie la dame : si ...Bxd1, alors Bxf7+ et Nd5 mat.', ligne: 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#', depart: 8 },
+            { titre: 'Le « foie frit » (si tu veux attaquer)', texte: 'Avec 4.Ng5 contre 3...Nf6 : si les Noirs reprennent mal en d5 (...Nxd5?), Nxf7 ! et Qf3+ : leur roi est en danger.', ligne: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3', depart: 9 },
+            { titre: 'Le cavalier noir en d4 (3...Nd4)', texte: 'Échange-le (Nxd4 exd4) puis roque ou c3 : tu es mieux. Surtout, ne prends pas e5 (voir les pièges).', ligne: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O', depart: 6 }
+        ],
+        eviter: [
+            { titre: 'Le piège Blackburne (4.Nxe5??)', texte: 'Après 3...Nd4, prendre e5 avec le cavalier perd : ...Qg5 ! attaque ton cavalier et ton pion g2, et ça finit en mat.', ligne: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#', depart: 6, bonneLigne: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O' }
+        ]
+    },
+
+    'alapin': {
+        base: {
+            points: [
+                '2.c3 prépare d4 : tu veux deux pions au centre (d4 et e4).',
+                'Contre ...d5 ou ...Nf6, réagis tout de suite (exd5 ou e5), sinon e4 tombe.',
+                'Développement simple : Nf3, Be2 ou Bd3, roque.'
+            ],
+            ligne: 'e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6 Be2 Nc6 O-O',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1...e5', faire: 'La partie italienne (voir sa fiche).', ligne: 'e4 e5 Nf3 Nc6 Bc4' },
+            { si: '1...e6 ou 1...c6', faire: 'La variante d\'avance : d4, e5, c3, Nf3.', ligne: 'e4 e6 d4 d5 e5 c5 c3' }
+        ],
+        plan: [
+            'Si les Noirs échangent en d4 (cxd4 cxd4), tu gardes un beau centre d4-e4 (ou un pion d4 isolé) : joue vite avec tes pièces (Nc3, Bd3, roque).',
+            'Contre ...Nf6 e5 Nd5, ton pion e5 te donne de l\'espace à l\'aile roi : c\'est là que tu attaques.'
+        ],
+        style: [
+            'Roque côté roi et attaque avec tes pièces (pas avec les pions g et h devant ton roi).',
+            'Ou roque côté dame et pousse les pions de l\'aile roi vers son roi : roquer d\'un côté, pousser de l\'autre, ton style.'
+        ],
+        punir: [
+            { titre: 'La dame noire sort trop tôt', texte: 'Après ...Qxd5, développe en l\'attaquant : Nc3 gagne du temps.', ligne: 'e4 c5 c3 d5 exd5 Qxd5 d4 Nc6 Nf3 Bg4 Be2 cxd4 cxd4 e6 Nc3', depart: 12 }
+        ],
+        eviter: [
+            { titre: 'Oublier de défendre e4 contre 2...Nf6', texte: 'Le cavalier attaque e4 : joue tout de suite 3.e5 (pas 3.d3 ni un coup lent).', ligne: 'e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3', depart: 4, bonneLigne: 'e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4' }
+        ]
+    },
+
+    'londres': {
+        base: {
+            points: [
+                'Toujours le même schéma : d4, Bf4 (AVANT e3), e3, Nf3, c3, Nbd2, Bd3, roque.',
+                'Ton fou f4 doit sortir avant e3, sinon il est enfermé.',
+                'Ton point sensible : b2 (le fou c1 est parti). Contre ...c5 et ...Qb6, défends-le.'
+            ],
+            ligne: 'd4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1...f5 (hollandaise)', faire: 'Le même schéma : Bf4, e3, Nf3, Be2 ou Bd3.', ligne: 'd4 f5 Bf4 Nf6 e3 e6 Nf3 Be7' },
+            { si: '1...Nf6 et ...g6', faire: 'Même schéma, avec h3 pour garder une case h2 à ton fou.', ligne: 'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3' }
+        ],
+        plan: [
+            'Ton cavalier en e5 (Ne5), soutenu par d4 et parfois f4 : il devient un monstre.',
+            'Le fou d3 vise h7 : avec Ne5 et Qf3 ou Qh5, attaque le roque noir.',
+            'Si les Noirs jouent ...c5, garde c3-d4 solides ; ne prends pas en c5 trop vite.'
+        ],
+        style: [
+            'Le Londres aime ton style : si les Noirs roquent côté roi, tu peux roquer côté dame et pousser g4 et h4 vers leur roi.',
+            'Sinon, roque côté roi et attaque avec tes pièces (Ne5, Qf3, fou d3 sur h7).'
+        ],
+        punir: [
+            { titre: 'La dame noire va en b6 trop tôt', texte: '4.Nc3 ! Si la dame prend b2 (...Qxb2), Nb5 menace Nc7+ : la dame noire est en danger.', ligne: 'd4 d5 Bf4 c5 e3 Qb6 Nc3 Qxb2 Nb5', depart: 6 }
+        ],
+        eviter: [
+            { titre: 'Laisser ton fou se faire prendre par ...Nh5', texte: 'Quand un cavalier arrive en h5, recule ton fou en g3 (ou joue h3 avant) : ne le laisse pas s\'échanger contre un cavalier.', ligne: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 Nh5 Bg3', depart: 9, bonneLigne: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 Nh5 Bg3' }
+        ]
+    },
+
+    'gambit-dame': {
+        base: {
+            points: [
+                '1.d4 d5 2.c4 : tu « offres » le pion c4 pour attirer le pion d5 et prendre le centre.',
+                'Ce n\'est pas un vrai gambit : si les Noirs prennent, tu reprends presque toujours le pion.',
+                'Développe : Nc3, Nf3, Bg5 (ou Bf4), e3, roque.'
+            ],
+            ligne: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3',
+            titreLigne: 'La position que tu vises'
+        },
+        autres: [
+            { si: '1...Nf6', faire: '2.c4 puis Nc3 (ou passe au système de Londres avec 2.Bf4).', ligne: 'd4 Nf6 c4 e6 Nc3' },
+            { si: '1...f5 ou 1...g6', faire: 'c4, Nc3, Nf3, et e4 dès que tu peux.', ligne: 'd4 g6 c4 Bg7 Nc3 d6 e4' }
+        ],
+        plan: [
+            'Après l\'échange (cxd5 exd5) : l\'attaque minoritaire. Pousse b4-b5 contre les pions noirs c6-d5 pour créer un pion faible : c\'est le plan classique.',
+            'La colonne c est à toi : Rc1 et pression sur c6 ou c7.',
+            'Si les Noirs te laissent faire, e4 : le grand centre.'
+        ],
+        style: [
+            'Roque côté roi, puis pousse a4, b4, b5 à l\'aile dame (l\'attaque minoritaire) : c\'est déjà ton style.',
+            'Si les Noirs roquent côté dame, ces mêmes pions foncent sur leur roi.'
+        ],
+        punir: [
+            { titre: 'Les Noirs gardent le pion c4 avec ...b5', texte: 'a4 attaque la chaîne ; après axb5 cxb5, Qf3 attaque la tour a8 sur la grande diagonale.', ligne: 'd4 d5 c4 dxc4 e3 b5 a4 c6 axb5 cxb5 Qf3', depart: 4 }
+        ],
+        eviter: [
+            { titre: 'Le piège de l\'éléphant (6.Nxd5??)', texte: 'Le pion d5 a l\'air gratuit, mais ...Nxd5 ! et si Bxd8, ...Bb4+ : tu perds une pièce. Joue simplement e3.', ligne: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8', depart: 10, bonneLigne: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 e3' },
+            { titre: 'Le piège de Lasker (contre-gambit Albin)', texte: 'Contre 2...e5, ne joue pas 4.e3? : ...Bb4+ et ...dxe3, et si tu prends le fou, ...exf2+ et ...fxg1=N+ (promotion en cavalier !). Joue 4.Nf3.', ligne: 'd4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+', depart: 6, bonneLigne: 'd4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3' }
+        ]
+    }
+};
