@@ -5,7 +5,7 @@
 //  (sinon un onglet resté ouvert garderait l'ancien code).
 // =============================================================
 
-export const VERSION = '13';
+export const VERSION = '14';
 
 // Les fichiers à rafraîchir quand une nouvelle version sort
 export const FICHIERS = [
@@ -29,6 +29,7 @@ export const FICHIERS = [
     'js/categories.js',
     'js/echiquier.js',
     'js/etat.js',
+    'js/explications.js',
     'js/explorateur.js',
     'js/file-analyse.js',
     'js/graphiques.js',
@@ -36,6 +37,7 @@ export const FICHIERS = [
     'js/icones.js',
     'js/livre.js',
     'js/moteur.js',
+    'js/notes-coups.js',
     'js/ouvertures-fr.js',
     'js/pgn.js',
     'js/sons.js',

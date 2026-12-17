@@ -601,7 +601,7 @@ export const COMPRENDRE = {
                 'Tes 2 coups de base : ...c6 puis ...d5. Le pion c6 soutient d5, et tu attaques e4 tout de suite.',
                 'LA règle de la Caro-Kann : ton fou c8 sort AVANT ...e6 (en f5 le plus souvent, sinon en g4). Dans la française, il reste enfermé ; ici, non.',
                 'Ensuite, ta « maison » : ...e6, ...Nd7, ...Ngf6, le fou f8 en d6 ou e7, puis roque.',
-                'Tes pions c6, d5 et e6 forment un toit très solide : peu de faiblesses, et souvent une finale meilleure pour toi.'
+                'Tes pions c6 et e6 (avec d5 dans la variante d\'avance) forment un toit très solide : peu de faiblesses, et souvent une finale meilleure pour toi.'
             ],
             ligne: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 Nf3 Nd7 Bd3 Bxd3 Qxd3 e6 O-O Ngf6',
             titreLigne: 'La position que tu vises'

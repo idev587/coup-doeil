@@ -22,6 +22,7 @@ import { jouerSon, sonDuCoup } from '../sons.js';
 import { iconeCategorie, CATEGORIES } from '../categories.js';
 import { ICONES } from '../icones.js';
 import { lireReglage, ecrireReglage } from '../stockage.js';
+import { expliquerCoup } from '../explications.js';
 
 
 // Une variante est « maîtrisée » après 3 parties de suite sans erreur
@@ -979,11 +980,11 @@ function varianteSuivante() {
 
 // --- Le dessin de la fiche ---
 function dessinerFiche() {
-    conteneur.innerHTML = '<div class="page page-fiche">'
+    conteneur.innerHTML = '<div class="page page-fiche' + (mode === 'entrainement' ? ' en-entrainement' : '') + '">'
         + '<div class="grille-fiche">'
         + '<div class="colonne-plateau-fiche">'
-        + '<div class="tete-plateau-fiche" id="tete-plateau-fiche"></div>'
         + '<div class="plateau-cadre"><div class="plateau" id="plateau-fiche"></div></div>'
+        + '<div class="bulle-coup bulle-plateau" aria-live="polite"></div>'
         + '<div class="controles controles-fiche" id="controles-fiche"></div>'
         + '</div>'
         + '<div class="panneau-fiche carte-verre" id="panneau-fiche">'
@@ -997,6 +998,7 @@ function dessinerFiche() {
         + '<button class="' + (mode === 'apprendre' ? 'actif' : '') + '" data-action-fiche="apprendre">' + ICONES.livre + 'Variantes</button>'
         + '<button class="' + (mode === 'entrainement' ? 'actif' : '') + '" data-action-fiche="entrainement">' + ICONES.cible + 'S\'entraîner</button>'
         + '</div>'
+        + '<div class="bulle-coup bulle-panneau" aria-live="polite"></div>'
         + '<div class="fiche-corps" id="fiche-corps">'
         + '<div id="fiche-haut"></div>'
         + '<div id="fiche-liste"></div>'
@@ -1018,6 +1020,83 @@ function dessinerFiche() {
     dessinerPlateauFiche(false);
     dessinerHautFiche();
     dessinerListeFiche();
+}
+
+
+// =============================================================
+//  La bulle : explique le dernier coup joué
+//  (sous l'échiquier sur téléphone, en haut du panneau sur ordinateur)
+// =============================================================
+function dessinerBulle(pos) {
+    const bulles = conteneur.querySelectorAll('.bulle-coup');
+    if (bulles.length === 0) {
+        return;
+    }
+    const trait = pos.fen.split(' ')[1];
+    const joues = (mode === 'entrainement' && entrainement) ? entrainement.index : indexCoup;
+
+    // 1) La ligne du haut : où on en est
+    let etatTexte = '';
+    if (mode === 'entrainement') {
+        if (entrainement && entrainement.fini) {
+            etatTexte = '<span class="point-trait fini"></span>Variante terminée';
+        } else if (trait === fiche.couleur) {
+            etatTexte = '<span class="point-trait a-toi"></span>À toi : joue le coup de la variante';
+        } else {
+            etatTexte = '<span class="point-trait"></span>L\'adversaire joue…';
+        }
+    } else {
+        etatTexte = '<span class="point-trait"></span>' + (trait === 'w' ? 'Aux Blancs' : 'Aux Noirs') + ' · coup ' + indexCoup + ' / ' + ligne.coups.length;
+    }
+
+    // L'étiquette : théorie, nom de la variante ou suite conseillée (seulement pour les variantes)
+    let etiquette = '';
+    if (joues > 0 && !ligne.demo) {
+        const i = joues - 1;
+        if (i === ligne.theorie - 1) {
+            etiquette = '<span class="bulle-tag nom">Donne son nom à la variante</span>';
+        } else if (i < ligne.theorie) {
+            etiquette = '<span class="bulle-tag">Théorie</span>';
+        } else {
+            etiquette = '<span class="bulle-tag suite">Suite conseillée</span>';
+        }
+    }
+
+    // 2) Le message de l'entraînement (bien joué, erreur, fini)
+    let message = '';
+    if (mode === 'entrainement' && entrainement) {
+        if (entrainement.message) {
+            message = '<div class="message-entrainement ' + entrainement.message.type + '">' + entrainement.message.texte + '</div>';
+        } else if (joues === 0) {
+            message = '<div class="message-entrainement">' + (fiche.couleur === 'w' ? 'Tu as les Blancs : joue ton premier coup.' : 'Tu as les Noirs : l\'adversaire commence.') + '</div>';
+        }
+    }
+
+    // 3) L'explication du dernier coup
+    let explication = '';
+    if (joues === 0) {
+        if (mode !== 'entrainement') {
+            explication = '<div class="bc-titre"><span class="bulle-coup-nom depart">Départ</span></div>'
+                + '<p class="bc-texte">Appuie sur <b>▶</b> (ou la flèche <b>→</b> du clavier) : chaque coup sera expliqué ici. La flèche jaune montre le prochain coup.</p>';
+        }
+    } else {
+        const e = expliquerCoup(ligne.coups, joues - 1, { ouverture: fiche.id, couleurToi: fiche.couleur });
+        explication = '<div class="bc-titre">'
+            + '<span class="bulle-coup-nom ' + (e.couleur === 'w' ? 'blanc' : 'noir') + '">' + e.numero + echapper(e.san) + '</span>'
+            + '<span class="bc-qui ' + (e.toi ? 'toi' : '') + '">' + (e.toi ? 'Toi' : 'L\'adversaire') + '</span>'
+            + (e.mat ? '<span class="bulle-tag mat">Mat</span>' : '')
+            + '</div>'
+            + '<p class="bc-texte">' + echapper(e.texte) + '</p>';
+    }
+
+    const html = '<div class="bulle-etat">' + etatTexte + etiquette + '</div>'
+        + message
+        + '<div class="bulle-contenu">' + explication + '</div>';
+
+    for (let i = 0; i < bulles.length; i++) {
+        bulles[i].innerHTML = html;
+        bulles[i].scrollTop = 0;
+    }
 }
 
 
@@ -1070,24 +1149,8 @@ function dessinerPlateauFiche(animer) {
 
     dessinerEchiquier(plateau, options);
 
-    // Au-dessus de l'échiquier : où on en est
-    const tete = conteneur.querySelector('#tete-plateau-fiche');
-    if (tete) {
-        const trait = pos.fen.split(' ')[1];
-        let texte = '';
-        if (mode === 'entrainement') {
-            if (entrainement && entrainement.fini) {
-                texte = '<span class="point-trait fini"></span>Variante terminée';
-            } else if (trait === fiche.couleur) {
-                texte = '<span class="point-trait a-toi"></span>À toi : joue le coup de la variante';
-            } else {
-                texte = '<span class="point-trait"></span>L\'adversaire joue…';
-            }
-        } else {
-            texte = '<span class="point-trait"></span>' + (trait === 'w' ? 'Aux Blancs' : 'Aux Noirs') + ' · coup ' + indexCoup + ' / ' + ligne.coups.length;
-        }
-        tete.innerHTML = texte;
-    }
+    // La bulle : ce qui vient de se passer, expliqué
+    dessinerBulle(pos);
 
     // Sous l'échiquier : les boutons
     const controles = conteneur.querySelector('#controles-fiche');
@@ -1263,18 +1326,6 @@ function dessinerHautFiche() {
         + (mode === 'apprendre' ? '<button class="bouton-entrainer" data-action-fiche="entrainement">' + ICONES.cible + 'M\'entraîner sur cette variante</button>' : '')
         + '</div>'
         + '</div>';
-
-    if (mode === 'entrainement' && entrainement) {
-        let message = '';
-        if (entrainement.message) {
-            message = '<div class="message-entrainement ' + entrainement.message.type + '">' + entrainement.message.texte + '</div>';
-        } else if (fiche.couleur === 'w') {
-            message = '<div class="message-entrainement">Tu as les Blancs : joue ton premier coup.</div>';
-        } else {
-            message = '<div class="message-entrainement">Tu as les Noirs : l\'adversaire commence.</div>';
-        }
-        html = message + html;
-    }
 
     zone.innerHTML = html;
 
