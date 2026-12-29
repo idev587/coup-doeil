@@ -14,6 +14,7 @@
 import { Chess } from '../vendor/chess.js';
 import { lirePgn, lireCadence } from './pgn.js';
 import { chercherPosition } from './livre.js';
+import { decouperOuverture, traduireVariante } from './ouvertures-fr.js';
 
 
 export const VERSION_ANALYSE = 4;
@@ -437,7 +438,14 @@ function expliquerBonCoup(infos) {
     }
     if (categorie === 'theorie') {
         if (infos.ouverture) {
-            return 'Coup de théorie : ' + infos.ouverture + '.';
+            // Le nom de l'ouverture en français (ex. « Défense Caro-Kann, variante d'avance »)
+            const nom = decouperOuverture(infos.ouverture);
+            let texte = nom.famille;
+            if (nom.variante) {
+                const variante = traduireVariante(nom.variante);
+                texte = texte + ', ' + variante.charAt(0).toLowerCase() + variante.slice(1);
+            }
+            return 'Coup de théorie : ' + texte + '.';
         }
         return 'Coup de théorie (ouverture connue).';
     }

@@ -22,7 +22,9 @@ import { jouerSon, sonDuCoup } from '../sons.js';
 import { iconeCategorie, CATEGORIES } from '../categories.js';
 import { ICONES } from '../icones.js';
 import { lireReglage, ecrireReglage } from '../stockage.js';
-import { expliquerCoup } from '../explications.js';
+import { expliquerCoup, numeroDuCoupTexte } from '../explications.js';
+import { analyserCoupEssaye, evaluerPourAffichage, meilleurCoupDe } from '../explorateur.js';
+import { chancesBlancs, texteEval } from '../analyse.js';
 
 
 // Une variante est « maîtrisée » après 3 parties de suite sans erreur
@@ -50,6 +52,13 @@ const groupesOuverts = {};      // les groupes de variantes ouverts
 let selection = null;           // la pièce choisie (entraînement)
 let glisse = null;              // la pièce qu'on fait glisser
 let entrainement = null;        // l'état de l'entraînement
+let exploration = null;         // le mode libre : tu joues d'autres coups que la variante
+                                //   depart       : combien de coups de la variante sont joués quand tu en sors
+                                //   coupVariante : le coup que la variante voulait (ou null)
+                                //   avecErreur   : vrai si tu en es sorti par erreur pendant l'entraînement
+                                //   coups        : les coups joués en mode libre (classés par Stockfish)
+const evaluations = {};         // position -> évaluation de Stockfish (pour la barre)
+let coupDuMoteur = false;       // vrai pendant qu'on joue le coup de la flèche jaune
 let minuterie = null;
 let ecouteClavier = null;
 
@@ -76,10 +85,25 @@ export function afficher(nouveauConteneur, parametre, parametre2) {
 
     if (!ecouteClavier) {
         ecouteClavier = function (evenement) {
-            if (page !== 'fiche' || mode === 'entrainement' || !ligne) {
+            if (page !== 'fiche' || !ligne) {
                 return;
             }
             if (evenement.target && evenement.target.tagName === 'INPUT') {
+                return;
+            }
+            // Mode libre : ← annule le dernier coup, Espace joue le coup de Stockfish
+            if (exploration) {
+                if (evenement.key === 'ArrowLeft') {
+                    annulerCoupLibre();
+                    evenement.preventDefault();
+                }
+                if (evenement.key === ' ') {
+                    jouerMeilleurCoup();
+                    evenement.preventDefault();
+                }
+                return;
+            }
+            if (mode === 'entrainement') {
                 return;
             }
             if (evenement.key === 'ArrowRight') {
@@ -788,6 +812,7 @@ function debutDeLigne(l) {
 function choisirLigne(l) {
     ligne = l;
     indexCoup = debutDeLigne(l);
+    exploration = null;
     arreterMinuterie();
     selection = null;
     if (mode === 'entrainement') {
@@ -824,7 +849,18 @@ function quiChoisit(l) {
 
 
 function allerAuCoup(nouvelIndex) {
-    if (nouvelIndex < 0 || nouvelIndex > ligne.coups.length || nouvelIndex === indexCoup) {
+    if (nouvelIndex < 0 || nouvelIndex > ligne.coups.length) {
+        return;
+    }
+    // On était en mode libre : on revient sur la variante
+    if (exploration) {
+        exploration = null;
+        indexCoup = nouvelIndex;
+        dessinerPlateauFiche(false);
+        dessinerHautFiche();
+        return;
+    }
+    if (nouvelIndex === indexCoup) {
         return;
     }
     const avance = nouvelIndex === indexCoup + 1;
@@ -852,6 +888,7 @@ function positionApres(coups, combien) {
 function commencerEntrainement() {
     arreterMinuterie();
     selection = null;
+    exploration = null;
     entrainement = {
         index: 0,           // combien de coups sont joués
         message: null,      // { type: 'bon' | 'faux' | 'fini' | 'indice', texte }
@@ -887,9 +924,12 @@ function jouerCoupAdverse() {
 }
 
 
-function essayerCoup(de, a) {
-    const pos = positionApres(ligne.coups, entrainement.index);
-    const jeu = new Chess(pos.fen);
+// Tu bouges une pièce sur l'échiquier de la fiche
+function jouerCoupFiche(de, a) {
+    const liste = coupsAffiches();
+    const avant = positionApres(liste, liste.length);
+    const jeu = new Chess(avant.fen);
+    const nbLegaux = jeu.moves().length;
     let m = null;
     try {
         m = jeu.move({ from: de, to: a, promotion: 'q' });
@@ -900,20 +940,44 @@ function essayerCoup(de, a) {
     }
     selection = null;
 
-    const attendu = ligne.coups[entrainement.index];
-    if (m.san !== attendu) {
-        entrainement.erreurs++;
-        entrainement.attendu = attendu;
-        entrainement.message = {
-            type: 'faux',
-            texte: '<b>' + echapper(m.san) + '</b> n\'est pas le coup de cette variante. Le bon coup : <b>' + echapper(attendu) + '</b> (flèche jaune). Joue-le !'
-        };
-        jouerSon('erreur');
-        dessinerPlateauFiche(false);
-        dessinerHautFiche();
+    // 1) Déjà en mode libre : on ajoute le coup
+    if (exploration) {
+        ajouterCoupLibre(m, avant.fen, jeu.fen(), nbLegaux);
         return;
     }
 
+    // 2) Pendant l'entraînement
+    if (mode === 'entrainement' && entrainement && !entrainement.fini) {
+        const attendu = ligne.coups[entrainement.index];
+        if (m.san === attendu) {
+            coupJusteEntrainement(m);
+            return;
+        }
+        // Un autre coup : il est joué quand même (mode libre), mais compte comme une erreur
+        entrainement.erreurs++;
+        entrainement.attendu = null;
+        entrainement.message = null;
+        commencerExploration(entrainement.index, attendu, true);
+        ajouterCoupLibre(m, avant.fen, jeu.fen(), nbLegaux);
+        return;
+    }
+
+    // 3) Comprendre / Variantes (ou entraînement terminé)
+    let depart = indexCoup;
+    if (mode === 'entrainement' && entrainement) {
+        depart = entrainement.index;
+    }
+    if (mode !== 'entrainement' && depart < ligne.coups.length && m.san === ligne.coups[depart]) {
+        allerAuCoup(indexCoup + 1);     // c'est le coup de la variante : on avance
+        return;
+    }
+    commencerExploration(depart, ligne.coups[depart] || null, false);
+    ajouterCoupLibre(m, avant.fen, jeu.fen(), nbLegaux);
+}
+
+
+// Le bon coup pendant l'entraînement
+function coupJusteEntrainement(m) {
     entrainement.index++;
     entrainement.attendu = null;
     let texte = '<b>' + echapper(m.san) + '</b> : bien joué, c\'est la théorie !';
@@ -930,6 +994,152 @@ function essayerCoup(de, a) {
     dessinerPlateauFiche(true);
     dessinerHautFiche();
     minuterie = setTimeout(jouerCoupAdverse, 550);
+}
+
+
+// =============================================================
+//  Le mode libre : tu sors de la variante pour tester
+//  (tu joues les deux camps, Stockfish classe chaque coup,
+//   la flèche jaune montre le meilleur coup, ◀ revient en arrière)
+// =============================================================
+
+// Les coups (en SAN) jusqu'à la position affichée
+function coupsAffiches() {
+    let base = indexCoup;
+    if (mode === 'entrainement' && entrainement) {
+        base = entrainement.index;
+    }
+    if (exploration) {
+        base = exploration.depart;
+    }
+    const liste = ligne.coups.slice(0, base);
+    if (exploration) {
+        for (let i = 0; i < exploration.coups.length; i++) {
+            liste.push(exploration.coups[i].san);
+        }
+    }
+    return liste;
+}
+
+
+function commencerExploration(depart, coupVariante, avecErreur) {
+    arreterMinuterie();
+    exploration = {
+        depart: depart,
+        coupVariante: coupVariante,
+        avecErreur: avecErreur,
+        coups: []
+    };
+}
+
+
+function ajouterCoupLibre(m, fenAvant, fenApres, nbLegaux) {
+    let uci = m.from + m.to;
+    if (m.promotion) {
+        uci = uci + m.promotion;
+    }
+    const coup = {
+        san: m.san,
+        uci: uci,
+        de: m.from,
+        a: m.to,
+        couleur: m.color,
+        prise: m.captured || null,
+        nbLegaux: nbLegaux,
+        fenAvant: fenAvant,
+        fenApres: fenApres,
+        enCours: true,
+        parMoteur: coupDuMoteur
+    };
+    let precedent = null;
+    if (exploration.coups.length > 0) {
+        precedent = exploration.coups[exploration.coups.length - 1];
+    }
+    exploration.coups.push(coup);
+
+    if (exploration.avecErreur && exploration.coups.length === 1) {
+        jouerSon('erreur');
+    } else {
+        jouerSon(sonDuCoup(m.san));
+    }
+    dessinerPlateauFiche(true);
+    dessinerHautFiche();
+
+    // Stockfish classe le coup (une ou deux secondes)
+    const explorationDuCoup = exploration;
+    analyserCoupEssaye(coup, precedent,
+        function () {
+            return exploration === explorationDuCoup && exploration.coups.indexOf(coup) !== -1;
+        },
+        function () {
+            if (exploration === explorationDuCoup && exploration.coups[exploration.coups.length - 1] === coup) {
+                dessinerPlateauFiche(false);
+            }
+        });
+}
+
+
+// ◀ : enlève le dernier coup du mode libre (et revient à la variante s'il n'en reste plus)
+function annulerCoupLibre() {
+    if (!exploration) {
+        return;
+    }
+    if (exploration.coups.length > 0) {
+        exploration.coups.pop();
+    }
+    if (exploration.coups.length === 0) {
+        retourVariante();
+        return;
+    }
+    dessinerPlateauFiche(false);
+    dessinerHautFiche();
+}
+
+
+// Retour à la variante : on revient où on en était
+function retourVariante() {
+    if (!exploration) {
+        return;
+    }
+    const e = exploration;
+    exploration = null;
+    selection = null;
+    if (mode === 'entrainement' && entrainement && !entrainement.fini) {
+        const attendu = ligne.coups[entrainement.index];
+        if (e.avecErreur) {
+            entrainement.attendu = attendu;
+            entrainement.message = { type: 'indice', texte: 'Retour à la variante. Joue maintenant le coup de la variante : <b>' + echapper(attendu) + '</b> (flèche jaune).' };
+        } else {
+            entrainement.message = { type: 'bon', texte: 'Retour à la variante : à toi de jouer le coup de la variante.' };
+        }
+    }
+    dessinerPlateauFiche(false);
+    dessinerHautFiche();
+}
+
+
+// Le meilleur coup de Stockfish dans la position affichée (ou null s'il n'est pas encore calculé)
+function meilleurAffiche() {
+    const fen = fenAffichee().fen;
+    if (!evaluations[fen] || !evaluations[fen].lignes || evaluations[fen].lignes.length === 0) {
+        return null;
+    }
+    return meilleurCoupDe(fen, evaluations[fen]);
+}
+
+
+// Le bouton « Jouer X » (ou Espace) : joue le coup de la flèche jaune
+function jouerMeilleurCoup() {
+    if (!exploration) {
+        return;
+    }
+    const meilleur = meilleurAffiche();
+    if (!meilleur) {
+        return;
+    }
+    coupDuMoteur = true;
+    jouerCoupFiche(meilleur.de, meilleur.a);
+    coupDuMoteur = false;
 }
 
 
@@ -983,7 +1193,10 @@ function dessinerFiche() {
     conteneur.innerHTML = '<div class="page page-fiche' + (mode === 'entrainement' ? ' en-entrainement' : '') + '">'
         + '<div class="grille-fiche">'
         + '<div class="colonne-plateau-fiche">'
+        + '<div class="zone-plateau zone-plateau-fiche">'
+        + '<div class="barre-eval sans-eval" id="barre-eval-fiche" title="Évaluation de Stockfish"><div class="barre-eval-blanc"></div><span class="barre-eval-texte"></span></div>'
         + '<div class="plateau-cadre"><div class="plateau" id="plateau-fiche"></div></div>'
+        + '</div>'
         + '<div class="bulle-coup bulle-plateau" aria-live="polite"></div>'
         + '<div class="controles controles-fiche" id="controles-fiche"></div>'
         + '</div>'
@@ -1030,6 +1243,10 @@ function dessinerFiche() {
 function dessinerBulle(pos) {
     const bulles = conteneur.querySelectorAll('.bulle-coup');
     if (bulles.length === 0) {
+        return;
+    }
+    if (exploration) {
+        dessinerBulleLibre(bulles, pos);
         return;
     }
     const trait = pos.fen.split(' ')[1];
@@ -1093,18 +1310,99 @@ function dessinerBulle(pos) {
         + message
         + '<div class="bulle-contenu">' + explication + '</div>';
 
+    remplirBulles(bulles, html, mode + '|' + coupsAffiches().join(' '));
+}
+
+
+// Met le texte dans les bulles. Si c'est toujours le même coup
+// (ex. Stockfish vient de finir), pas d'animation et on garde le défilement.
+function remplirBulles(bulles, html, cle) {
     for (let i = 0; i < bulles.length; i++) {
+        const meme = bulles[i].getAttribute('data-cle') === cle;
+        if (meme && bulles[i].getAttribute('data-html') === html) {
+            continue;
+        }
+        const defilement = bulles[i].scrollTop;
+        bulles[i].classList.toggle('meme-coup', meme);
         bulles[i].innerHTML = html;
-        bulles[i].scrollTop = 0;
+        bulles[i].setAttribute('data-cle', cle);
+        bulles[i].setAttribute('data-html', html);
+        bulles[i].scrollTop = meme ? defilement : 0;
     }
 }
 
 
-function fenAffichee() {
-    if (mode === 'entrainement' && entrainement) {
-        return positionApres(ligne.coups, entrainement.index);
+// La bulle du mode libre : ce que la variante voulait, ton coup expliqué,
+// l'avis de Stockfish et le meilleur coup maintenant
+function dessinerBulleLibre(bulles, pos) {
+    const liste = coupsAffiches();
+    const jeu = new Chess(pos.fen);
+    const trait = jeu.turn();
+    const dernier = dernierCoupLibre();
+
+    const etat = '<span class="point-trait libre"></span><span>Mode libre<span class="cache-telephone"> · tu joues les deux camps</span></span>'
+        + '<span class="bulle-tag libre">Hors variante</span>';
+
+    // Ce que la variante voulait
+    let rappel = '';
+    if (exploration.coupVariante) {
+        rappel = 'Le coup de la variante : <b>' + numeroDuCoupTexte(exploration.depart) + echapper(exploration.coupVariante) + '</b>'
+            + (exploration.avecErreur ? ' · pour l\'entraînement, ça compte comme une erreur.' : '.')
+            + ' <b>Annuler</b> = revenir en arrière.';
+    } else {
+        rappel = 'La variante est finie : tu joues librement. <b>Annuler</b> revient en arrière.';
     }
-    return positionApres(ligne.coups, indexCoup);
+    const message = '<div class="message-entrainement libre">' + rappel + '</div>';
+
+    let contenu = '';
+    if (!dernier) {
+        contenu = '<p class="bc-texte">Joue n\'importe quel coup, pour les deux camps. Stockfish te dit s\'il est bon, et la flèche jaune montre le meilleur coup.</p>';
+    } else {
+        const e = expliquerCoup(liste, liste.length - 1, { ouverture: fiche.id, couleurToi: fiche.couleur });
+
+        // L'avis de Stockfish sur le coup
+        let verdict = '';
+        if (dernier.enCours) {
+            verdict = '<span class="bc-verdict calcul">Stockfish réfléchit…</span>';
+        } else if (dernier.categorie && CATEGORIES[dernier.categorie]) {
+            const c = CATEGORIES[dernier.categorie];
+            verdict = '<span class="bc-verdict" style="--couleur-verdict:' + c.couleur + '">' + iconeCategorie(dernier.categorie, 18) + echapper(c.nom) + '</span>';
+        }
+
+        contenu = '<div class="bc-titre">'
+            + '<span class="bulle-coup-nom ' + (e.couleur === 'w' ? 'blanc' : 'noir') + '">' + e.numero + echapper(e.san) + '</span>'
+            + '<span class="bc-qui ' + (e.toi ? 'toi' : '') + '">' + (e.toi ? 'Toi' : 'L\'adversaire') + '</span>'
+            + verdict
+            + (e.mat ? '<span class="bulle-tag mat">Mat</span>' : '')
+            + '</div>';
+
+        // Le meilleur coup maintenant (la flèche jaune) : juste sous le coup, pour le voir tout de suite
+        if (!jeu.isGameOver()) {
+            const meilleur = meilleurAffiche();
+            if (meilleur) {
+                contenu = contenu + '<p class="bc-meilleur"><span class="pastille-jaune"></span>Meilleur coup maintenant pour les ' + (trait === 'w' ? 'Blancs' : 'Noirs')
+                    + ' : <b>' + echapper(meilleur.san) + '</b> (flèche jaune)</p>';
+            } else {
+                contenu = contenu + '<p class="bc-meilleur calcul">Stockfish cherche le meilleur coup…</p>';
+            }
+        }
+
+        contenu = contenu + '<p class="bc-texte">' + echapper(e.texte) + '</p>';
+        if (!dernier.enCours && dernier.explication) {
+            contenu = contenu + '<p class="bc-stockfish">' + echapper(dernier.explication) + '</p>';
+        }
+    }
+
+    const html = '<div class="bulle-etat">' + etat + '</div>'
+        + message
+        + '<div class="bulle-contenu">' + contenu + '</div>';
+    remplirBulles(bulles, html, 'libre|' + liste.join(' '));
+}
+
+
+function fenAffichee() {
+    const liste = coupsAffiches();
+    return positionApres(liste, liste.length);
 }
 
 
@@ -1113,8 +1411,16 @@ function dessinerPlateauFiche(animer) {
     if (!plateau) {
         return;
     }
+    const racine = conteneur.querySelector('.page-fiche');
+    if (racine) {
+        racine.classList.toggle('en-exploration', exploration !== null);
+    }
+
     const pos = fenAffichee();
     const options = { fen: pos.fen, orientation: fiche.couleur };
+
+    // Stockfish évalue la position (pour la barre et la flèche jaune du mode libre)
+    demanderEvaluation(pos.fen);
 
     if (pos.dernier) {
         options.de = pos.dernier.from;
@@ -1124,14 +1430,32 @@ function dessinerPlateauFiche(animer) {
         }
     }
 
-    // La flèche jaune : le coup suivant de la ligne (ou le bon coup à l'entraînement)
-    if (mode !== 'entrainement') {
+    if (exploration) {
+        // Mode libre : la pastille du dernier coup, la flèche verte (ce qu'il fallait jouer)
+        // et la flèche jaune (le meilleur coup maintenant)
+        const dernier = dernierCoupLibre();
+        if (dernier && !dernier.enCours && dernier.categorie) {
+            options.categorie = dernier.categorie;
+            const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
+            if (bonnes.indexOf(dernier.categorie) === -1 && dernier.meilleurUci) {
+                options.fleche = { de: dernier.meilleurUci.slice(0, 2), a: dernier.meilleurUci.slice(2, 4) };
+            }
+        }
+        if (dernier) {
+            const meilleur = meilleurAffiche();
+            if (meilleur) {
+                options.flecheProchain = { de: meilleur.de, a: meilleur.a };
+            }
+        }
+    } else if (mode !== 'entrainement') {
+        // La flèche jaune : le coup suivant de la ligne
         if (indexCoup < ligne.coups.length) {
             const jeu = new Chess(pos.fen);
             const suivant = jeu.move(ligne.coups[indexCoup]);
             options.flecheProchain = { de: suivant.from, a: suivant.to };
         }
     } else if (entrainement && entrainement.attendu) {
+        // À l'entraînement : le bon coup (après une erreur ou un indice)
         const jeu = new Chess(pos.fen);
         try {
             const attendu = jeu.move(entrainement.attendu);
@@ -1145,9 +1469,14 @@ function dessinerPlateauFiche(animer) {
         options.selection = selection;
         options.cibles = ciblesDe(selection, pos.fen);
         options.enTrainDeGlisser = glisse !== null;
+        options.fleche = null;
+        options.flecheProchain = null;
     }
 
     dessinerEchiquier(plateau, options);
+
+    // La barre d'évaluation (Stockfish)
+    mettreAJourBarreFiche(pos.fen);
 
     // La bulle : ce qui vient de se passer, expliqué
     dessinerBulle(pos);
@@ -1155,7 +1484,19 @@ function dessinerPlateauFiche(animer) {
     // Sous l'échiquier : les boutons
     const controles = conteneur.querySelector('#controles-fiche');
     if (controles) {
-        if (mode !== 'entrainement') {
+        controles.classList.remove('trois-boutons');
+        if (exploration) {
+            // Mode libre : annuler, jouer le coup de Stockfish, revenir à la variante
+            const meilleur = meilleurAffiche();
+            let texteMeilleur = 'Stockfish…';
+            if (meilleur) {
+                texteMeilleur = 'Jouer ' + meilleur.san;
+            }
+            controles.classList.add('trois-boutons');
+            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="annuler-libre" title="Annuler le dernier coup (←)">' + ICONES.precedent + '<span>Annuler</span></button>'
+                + '<button class="bouton-pied bouton-pied-jaune" data-action-fiche="jouer-meilleur" title="Jouer le coup de la flèche jaune (Espace)"' + (meilleur ? '' : ' disabled') + '>' + ICONES.eclair + '<span>' + echapper(texteMeilleur) + '</span></button>'
+                + '<button class="bouton-pied bouton-pied-fort" data-action-fiche="retour-variante" title="Revenir à la variante">' + ICONES.livre + '<span>Variante</span></button>';
+        } else if (mode !== 'entrainement') {
             const total = ligne.coups.length;
             controles.innerHTML = '<button class="bouton-rond" data-aller-fiche="debut" title="Début"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.debut + '</button>'
                 + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="precedent" title="Coup précédent (←)"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.precedent + '</button>'
@@ -1167,11 +1508,70 @@ function dessinerPlateauFiche(animer) {
                     ? '<button class="bouton-pied bouton-pied-fort" data-action-fiche="comprendre">' + ICONES.ampoule + '<span>Retour à Comprendre</span></button>'
                     : '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span>Variante suivante</span></button>');
         } else {
-            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.attendu ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
+            const aToi = pos.fen.split(' ')[1] === fiche.couleur && !minuterie;
+            controles.classList.add('trois-boutons');
+            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.attendu && aToi ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
+                + '<button class="bouton-pied" data-action-fiche="explorer" title="Jouer librement pour tester, sans erreur"' + (aToi ? '' : ' disabled') + '>' + ICONES.loupe + '<span>Mode libre</span></button>'
                 + '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>';
         }
         brancherControlesFiche(controles);
     }
+}
+
+
+// Le dernier coup joué en mode libre (ou null)
+function dernierCoupLibre() {
+    if (!exploration || exploration.coups.length === 0) {
+        return null;
+    }
+    return exploration.coups[exploration.coups.length - 1];
+}
+
+
+// Demande à Stockfish d'évaluer une position (si ce n'est pas déjà fait)
+function demanderEvaluation(fen) {
+    if (evaluations[fen]) {
+        return;
+    }
+    let pendantLAppel = true;
+    evaluerPourAffichage(fen, function (resultat) {
+        evaluations[fen] = resultat;
+        if (pendantLAppel) {
+            return;     // c'était déjà en mémoire : la suite du dessin s'en sert tout de suite
+        }
+        if (!ligne || page !== 'fiche' || !conteneur.querySelector('#plateau-fiche') || fenAffichee().fen !== fen) {
+            return;     // on a changé de position entre-temps
+        }
+        if (exploration) {
+            dessinerPlateauFiche(false);        // la flèche jaune et le bouton « Jouer X »
+        } else {
+            mettreAJourBarreFiche(fen);
+        }
+    });
+    pendantLAppel = false;
+}
+
+
+// La barre d'évaluation à gauche de l'échiquier
+function mettreAJourBarreFiche(fen) {
+    const barre = conteneur.querySelector('#barre-eval-fiche');
+    if (!barre) {
+        return;
+    }
+    const evaluation = evaluations[fen];
+    if (!evaluation || !evaluation.ev) {
+        barre.classList.add('en-calcul');       // on garde l'ancienne valeur, grisée
+        return;
+    }
+    const blancs = chancesBlancs(evaluation.ev);
+    barre.classList.remove('sans-eval');
+    barre.classList.remove('en-calcul');
+    barre.classList.toggle('inversee', fiche.couleur === 'b');
+    barre.querySelector('.barre-eval-blanc').style.height = blancs + '%';
+    const texte = barre.querySelector('.barre-eval-texte');
+    texte.textContent = texteEval(evaluation.ev).replace('+', '');
+    texte.classList.toggle('cote-blanc', blancs >= 50);
+    barre.setAttribute('title', 'Stockfish : ' + texteEval(evaluation.ev) + ' (pour les Blancs)');
 }
 
 
@@ -1201,6 +1601,26 @@ function brancherControlesFiche(zone) {
 
 
 function faireActionFiche(action) {
+    // Le mode libre
+    if (action === 'annuler-libre') {
+        annulerCoupLibre();
+        return;
+    }
+    if (action === 'jouer-meilleur') {
+        jouerMeilleurCoup();
+        return;
+    }
+    if (action === 'retour-variante') {
+        retourVariante();
+        return;
+    }
+    if (action === 'explorer' && entrainement && !entrainement.fini && !exploration) {
+        commencerExploration(entrainement.index, ligne.coups[entrainement.index], false);
+        entrainement.attendu = null;
+        dessinerPlateauFiche(false);
+        dessinerHautFiche();
+        return;
+    }
     if (action === 'indice' && entrainement && !entrainement.fini) {
         entrainement.attendu = ligne.coups[entrainement.index];
         entrainement.erreurs++;
@@ -1223,6 +1643,7 @@ function faireActionFiche(action) {
         arreterMinuterie();
         mode = 'apprendre';
         selection = null;
+        exploration = null;
         // Si l'échiquier montrait un exemple de « Comprendre », on revient aux variantes
         if (lignes.indexOf(ligne) === -1) {
             choisirLigne(lignes[0]);
@@ -1234,6 +1655,7 @@ function faireActionFiche(action) {
         arreterMinuterie();
         mode = 'comprendre';
         selection = null;
+        exploration = null;
         if (!demoActive) {
             montrerDemo('base');
         }
@@ -1341,6 +1763,7 @@ function dessinerHautFiche() {
             if (mode === 'entrainement') {
                 return;
             }
+            exploration = null;
             indexCoup = parseInt(etiquettes[i].getAttribute('data-coup-fiche'));
             dessinerPlateauFiche(false);
             dessinerHautFiche();
@@ -1410,6 +1833,7 @@ function montrerDemo(id) {
         return;
     }
     demoActive = id;
+    exploration = null;
     ligne = ligneDeDemo(id, demo);
     indexCoup = Math.min(demo.depart || 0, ligne.coups.length);
 }
@@ -1538,6 +1962,7 @@ function dessinerComprendre(zone) {
     const etiquettes = zone.querySelectorAll('[data-coup-fiche]');
     for (let i = 0; i < etiquettes.length; i++) {
         etiquettes[i].addEventListener('click', function () {
+            exploration = null;
             indexCoup = parseInt(etiquettes[i].getAttribute('data-coup-fiche'));
             dessinerPlateauFiche(false);
             dessinerHautFiche();
@@ -1769,8 +2194,8 @@ function estUneCible(de, a, fen) {
 
 
 function surAppuiFiche(evenement) {
-    if (mode !== 'entrainement' || !entrainement || entrainement.fini || minuterie) {
-        return;
+    if (!ligne || minuterie) {
+        return;     // l'adversaire est en train de jouer
     }
     if (evenement.button !== undefined && evenement.button !== 0) {
         return;
@@ -1783,18 +2208,21 @@ function surAppuiFiche(evenement) {
     evenement.preventDefault();
 
     const fen = fenAffichee().fen;
-    if (fen.split(' ')[1] !== fiche.couleur) {
+    const trait = fen.split(' ')[1];
+    // À l'entraînement (hors mode libre), tu ne joues que tes coups
+    const entrainementEnCours = mode === 'entrainement' && entrainement && !entrainement.fini && !exploration;
+    if (entrainementEnCours && trait !== fiche.couleur) {
         return;
     }
 
     if (selection && nomCase !== selection && estUneCible(selection, nomCase, fen)) {
-        essayerCoup(selection, nomCase);
+        jouerCoupFiche(selection, nomCase);
         return;
     }
 
     const jeu = new Chess(fen);
     const piece = jeu.get(nomCase);
-    if (piece && piece.color === fiche.couleur) {
+    if (piece && piece.color === trait) {
         selection = nomCase;
         commencerGlisse(evenement, piece, nomCase);
         return;
@@ -1847,7 +2275,7 @@ function surRelache(evenement) {
     const nomCase = caseSousLePoint(plateau, evenement.clientX, evenement.clientY, fiche.couleur);
     const fen = fenAffichee().fen;
     if (nomCase && nomCase !== de && estUneCible(de, nomCase, fen)) {
-        essayerCoup(de, nomCase);
+        jouerCoupFiche(de, nomCase);
         return;
     }
     // Simple clic : la pièce reste choisie

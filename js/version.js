@@ -5,7 +5,7 @@
 //  (sinon un onglet resté ouvert garderait l'ancien code).
 // =============================================================
 
-export const VERSION = '14';
+export const VERSION = '15';
 
 // Les fichiers à rafraîchir quand une nouvelle version sort
 export const FICHIERS = [

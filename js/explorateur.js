@@ -46,8 +46,40 @@ export function evaluerSeule(fen, quandFini) {
 }
 
 
+// Évalue la position AFFICHÉE (barre d'évaluation de la fiche).
+// Si tu changes de position avant que ce soit fini, l'ancienne
+// demande est oubliée : on ne calcule que la dernière.
+let derniereDemande = null;
+
+export function evaluerPourAffichage(fen, quandFini) {
+    if (memoire[fen]) {
+        quandFini(memoire[fen]);
+        return;
+    }
+    derniereDemande = fen;
+    file = file.then(async function () {
+        if (derniereDemande !== fen && !memoire[fen]) {
+            return;     // une autre position est demandée maintenant
+        }
+        const resultat = await evaluer(fen);
+        quandFini(resultat);
+    }).catch(function (erreur) {
+        console.error('Barre d\'évaluation : analyse impossible', erreur);
+        if (moteur) {
+            moteur.arreter();
+            moteur = null;
+        }
+    });
+}
+
+
 // Le meilleur coup dans une position déjà évaluée par Stockfish
 // Renvoie { uci, san, de, a, couleur, suite } ou null (mat, pat...)
+export function meilleurCoupDe(fen, evaluation) {
+    return prochainCoup(fen, evaluation);
+}
+
+
 function prochainCoup(fen, evaluation) {
     if (!evaluation || !evaluation.lignes || evaluation.lignes.length === 0) {
         return null;
