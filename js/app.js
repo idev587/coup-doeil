@@ -10,6 +10,7 @@
 // =============================================================
 
 import { etat, abonner, notifier, echapper, JEUX_PIECES, PLATEAUX } from './etat.js';
+import { voixDisponible, voixFrancaises, voixDuCoach, choisirVoix, parler, quandLesVoixSontPretes } from './voix.js';
 import { chargerProfil, chargerStats, chargerListeMois, chargerMois, preparerPartie } from './api.js';
 import { lireAnalyse, lireMois, ecrireMois, lireReglage, ecrireReglage, toutEffacer } from './stockage.js';
 import { chargerLivre, trouverOuverture } from './livre.js';
@@ -398,6 +399,8 @@ function dessinerChoixVisuels() {
     }
     document.getElementById('choix-plateau').innerHTML = html;
 
+    dessinerChoixVoix();
+
     const boutonsPieces = document.querySelectorAll('[data-pieces]');
     for (let i = 0; i < boutonsPieces.length; i++) {
         boutonsPieces[i].addEventListener('click', function () {
@@ -421,6 +424,60 @@ function dessinerChoixVisuels() {
 }
 
 
+// La voix du coach : la liste des voix françaises de ton appareil
+function dessinerChoixVoix() {
+    const liste = document.getElementById('choix-voix');
+    const info = document.getElementById('info-voix');
+    if (!liste) {
+        return;
+    }
+    if (!voixDisponible()) {
+        liste.innerHTML = '<option>Pas de voix sur ce navigateur</option>';
+        liste.disabled = true;
+        return;
+    }
+    const voix = voixFrancaises();
+    if (voix.length === 0) {
+        liste.innerHTML = '<option>Voix française par défaut</option>';
+        if (info) {
+            info.textContent = 'Aucune voix française installée sur cet appareil : le navigateur choisit la sienne. Sur Windows, tu peux ajouter une voix française dans Paramètres > Heure et langue > Voix.';
+        }
+        return;
+    }
+    const choisie = voixDuCoach();
+    let html = '';
+    for (let i = 0; i < voix.length; i++) {
+        const v = voix[i];
+        let pays = '';
+        if (v.lang.toLowerCase().indexOf('fr-fr') === 0 || v.lang.toLowerCase().indexOf('fr_fr') === 0) {
+            pays = ' · France';
+        } else if (v.lang.toLowerCase().indexOf('ca') !== -1) {
+            pays = ' · Québec';
+        }
+        html = html + '<option value="' + echapper(v.name) + '"' + (choisie && choisie.name === v.name ? ' selected' : '') + '>'
+            + echapper(v.name.replace('Microsoft ', '').replace(' Online (Natural)', ' (naturelle)')) + pays + '</option>';
+    }
+    liste.innerHTML = html;
+}
+
+
+function installerVoix() {
+    const liste = document.getElementById('choix-voix');
+    if (!liste) {
+        return;
+    }
+    liste.addEventListener('change', function () {
+        choisirVoix(liste.value);
+        parler('Salut ! C\'est moi qui vais t\'expliquer tes coups.');
+    });
+    document.getElementById('tester-voix').addEventListener('click', function () {
+        parler('Ce coup laisse ton cavalier en c3 sans défense : l\'adversaire le prend avec Bxc3.');
+    });
+    // Les voix arrivent parfois après le chargement : on remet la liste à jour
+    quandLesVoixSontPretes(dessinerChoixVoix);
+}
+
+
 // -------------------------------------------------------------
 //  6) Les petites fenêtres (changer de compte, réglages)
 // -------------------------------------------------------------
@@ -437,6 +494,7 @@ function fermerFenetres() {
 
 
 function installerFenetres() {
+    installerVoix();
     const fonds = document.querySelectorAll('.fenetre');
     for (let i = 0; i < fonds.length; i++) {
         fonds[i].addEventListener('click', function (evenement) {

@@ -14,6 +14,9 @@ Le bilan de tes parties **chess.com**, analysées **gratuitement** par **Stockfi
 - **Comprendre** (théorie pratique de chaque ouverture) : la base à retenir, quoi faire si l'adversaire commence autrement, le plan du milieu de partie, comment l'adapter à ton style (roquer d'un côté, pousser les pions de l'autre), les erreurs adverses à punir et les pièges à éviter, chaque ligne à voir sur l'échiquier ou à pratiquer (lignes vérifiées avec Stockfish)
 - **Explication de chaque coup** : dans Comprendre et Variantes, une bulle (sous l'échiquier sur téléphone, en haut du panneau sur ordinateur) explique chaque coup joué : ≈ 600 explications écrites à la main pour les coups clés, et une explication automatique pour les autres (développement, centre, prise, échec, roque, pièce attaquée)
 - **Mode libre** dans les fiches d'ouvertures (et à l'entraînement) : joue un autre coup que la variante, pour les deux camps ; Stockfish classe chaque coup, la flèche jaune montre le meilleur coup (bouton « Jouer X » ou Espace), « Annuler » revient en arrière et « Variante » ramène à la variante. Barre d'évaluation à côté de l'échiquier.
+- **Coach comme chess.com** : phrases précises (« Ce coup laisse ton cavalier sans défense », « Ce coup termine l'échange », pièce gratuite, fourchette, mat raté…), régénérées aussi pour les parties déjà analysées ; figurines dans les coups ; liste des coups avec icônes et couleurs ; graphique en bas
+- **Voix du coach** (gratuite) : le coach lit ses explications avec la voix française du navigateur (Web Speech API), bouton haut-parleur sous le hibou, choix de la voix dans les Réglages
+- **Pièces Tatiana** par défaut (aussi Gioco)
 - **Pièces capturées** avec l'avantage de matériel (« +1 », « +5 ») au-dessus et en dessous de l'échiquier (fiches d'ouvertures et parties)
 - **Fin de variante** : la flèche jaune montre le meilleur coup suivant de Stockfish, et « Jouer X » (ou Espace) continue la partie en mode libre
 - **Guide des Noirs** : quoi jouer contre chaque ouverture des Blancs (1.e4, 1.d4, Londres, Colle, 1.c4, 1.Nf3, 1.f4, 1.b3, 1.g3)
@@ -84,7 +87,7 @@ Puis ouvrir http://localhost:8000
 - [Stockfish](https://stockfishchess.org) et [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
 - [chess.js](https://github.com/jhlywa/chess.js) (BSD-2)
 - Ouvertures : [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
-- Pièces : Maestro, Staunty, Cardinal par sadsnake1 et California par Jerry S. (CC BY-NC-SA 4.0), Classique par Colin M.L. Burnett (GPLv2+), via lichess
+- Pièces : Tatiana, Gioco, Maestro, Staunty, Cardinal par sadsnake1 et California par Jerry S. (CC BY-NC-SA 4.0), Classique par Colin M.L. Burnett (GPLv2+), via lichess
 - Chances de gain : formule publique de lichess. Précision : formule maison calibrée sur des parties chess.com publiques
 
 Projet indépendant, non affilié à chess.com. Licence : GPL-3.0.

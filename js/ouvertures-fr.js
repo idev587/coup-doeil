@@ -146,6 +146,9 @@ export function nomDepuisLienChessCom(lien) {
 // Les noms de variantes les plus courants, en français.
 // (Si on ne connaît pas le nom, on garde l'anglais de lichess.)
 const VARIANTES = {
+    "Bishop's Gambit": 'Gambit du fou',
+    "Knight's Gambit": 'Gambit du cavalier',
+    "Bishop's Variation": 'Variante du fou',
     "Knight Variation": 'Variante du cavalier',
     "Two Knights Variation": 'Variante des deux cavaliers',
     "Two Knights Attack": 'Attaque des deux cavaliers',

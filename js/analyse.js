@@ -95,6 +95,9 @@ export function texteEval(ev) {
     }
 
     const pions = ev.v / 100;
+    if (Math.abs(pions) < 0.05) {
+        return '0.0';
+    }
     if (pions > 0) {
         return '+' + pions.toFixed(1);
     }
@@ -353,22 +356,249 @@ function precisionDesJoueurs(coups) {
 //  4) Les explications en mots
 // -------------------------------------------------------------
 
-function expliquerFaute(infos) {
+// Les petits mots pour parler des pièces
+const LA_PIECE = { p: 'le pion', n: 'le cavalier', b: 'le fou', r: 'la tour', q: 'la dame', k: 'le roi' };
+const SA_PIECE = { p: 'son pion', n: 'son cavalier', b: 'son fou', r: 'sa tour', q: 'sa dame', k: 'son roi' };
+const PLURIEL = { p: 'pions', n: 'cavaliers', b: 'fous', r: 'tours', q: 'dames', k: 'rois' };
+
+
+// La tour et la dame sont « elle », les autres pièces sont « il »
+function estFeminin(type) {
+    return type === 'r' || type === 'q';
+}
+
+
+// « protégé » ou « protégée » selon la pièce
+function accorder(mot, type) {
+    if (estFeminin(type)) {
+        return mot + 'e';
+    }
+    return mot;
+}
+
+
+// « le » ou « la » (ex. « l'adversaire LE prend »)
+function pronom(type) {
+    if (estFeminin(type)) {
+        return 'la';
+    }
+    return 'le';
+}
+
+
+function majuscule(texte) {
+    return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+
+function minuscule(texte) {
+    return texte.charAt(0).toLowerCase() + texte.slice(1);
+}
+
+
+// La pièce sur cette case est-elle protégée par une pièce de sa couleur ?
+function estProtegee(jeu, nomCase) {
+    const piece = jeu.get(nomCase);
+    if (!piece) {
+        return false;
+    }
+    return jeu.attackers(nomCase, piece.color).length > 0;
+}
+
+
+// Les cibles d'une fourchette : la pièce sur « depuis » attaque-t-elle
+// au moins 2 cibles (le roi, une pièce qui vaut plus, ou une pièce pas protégée) ?
+// Renvoie la liste des cibles en mots (ex. ['ta dame', 'ta tour en a1'])
+function ciblesDeFourchette(jeu, depuis, couleurAttaquant, mots) {
+    const attaquant = jeu.get(depuis);
+    if (!attaquant) {
+        return [];
+    }
+    let defenseur = 'w';
+    if (couleurAttaquant === 'w') {
+        defenseur = 'b';
+    }
+    const cibles = [];
+    const cases = casesDesPieces(jeu, defenseur);
+    for (let i = 0; i < cases.length; i++) {
+        const nomCase = cases[i];
+        if (jeu.attackers(nomCase, couleurAttaquant).indexOf(depuis) === -1) {
+            continue;
+        }
+        const cible = jeu.get(nomCase);
+        const pasProtegee = jeu.attackers(nomCase, defenseur).length === 0;
+        if (cible.type === 'k') {
+            cibles.unshift(mots.k);
+        } else if (VALEURS[cible.type] > VALEURS[attaquant.type] || (pasProtegee && cible.type !== 'p')) {
+            cibles.push(mots[cible.type] + ' en ' + nomCase);
+        }
+    }
+    return cibles;
+}
+
+
+// -------------------------------------------------------------
+//  Ce que fait un coup, en mots (sans le sujet) :
+//  ex. « capture le cavalier en c6, qui n'était pas protégé : une pièce gratuite ! »
+//  On s'en sert pour « Ce coup … » (ton coup ou le meilleur coup).
+//  Renvoie { sorte, texte } ou null.
+// -------------------------------------------------------------
+function decrireAction(fenAvant, uci, couleur, contexte) {
+    const avant = new Chess(fenAvant);
+    const apres = new Chess(fenAvant);
+    let m;
+    try {
+        m = apres.move(uciVersObjet(uci));
+    } catch (erreur) {
+        return null;
+    }
+    let adversaire = 'w';
+    if (couleur === 'w') {
+        adversaire = 'b';
+    }
+
+    // 1) Échec et mat
+    if (apres.isCheckmate()) {
+        return { sorte: 'mat', texte: 'fait échec et mat !' };
+    }
+
+    // 2) Une prise
+    if (m.captured) {
+        // a) L'adversaire venait de prendre sur cette case : on reprend
+        if (contexte.precedent && contexte.precedent.prise && contexte.precedent.a === m.to) {
+            return { sorte: 'reprise', texte: 'termine l\'échange : tu reprends ' + LA_PIECE[m.captured] + ' en ' + m.to + '.' };
+        }
+        // b) La pièce prise n'était pas protégée
+        if (!estProtegee(avant, m.to)) {
+            if (m.captured === 'p') {
+                return { sorte: 'gratuit', texte: 'prend le pion en ' + m.to + ', qui n\'était pas protégé : un pion gratuit !' };
+            }
+            return { sorte: 'gratuit', texte: 'capture ' + LA_PIECE[m.captured] + ' en ' + m.to + ', qui n\'était pas ' + accorder('protégé', m.captured) + ' : une pièce gratuite !' };
+        }
+        // c) On prend une pièce qui vaut plus que la nôtre
+        if (m.piece !== 'k' && VALEURS[m.captured] > VALEURS[m.piece]) {
+            return { sorte: 'gain', texte: 'prend ' + LA_PIECE[m.captured] + ' en ' + m.to + ' avec ' + TA_PIECE[m.piece] + ' : tu gagnes du matériel.' };
+        }
+        // d) Un échange de pièces de même valeur
+        if (VALEURS[m.captured] === VALEURS[m.piece]) {
+            if (m.captured === m.piece) {
+                return { sorte: 'echange', texte: 'lance un échange de ' + PLURIEL[m.piece] + '.' };
+            }
+            return { sorte: 'echange', texte: 'échange ' + TA_PIECE[m.piece] + ' contre ' + SA_PIECE[m.captured] + '.' };
+        }
+    }
+
+    // 3) Une promotion
+    if (m.promotion) {
+        if (m.promotion === 'n') {
+            return { sorte: 'promotion', texte: 'fait un nouveau cavalier !' };
+        }
+        return { sorte: 'promotion', texte: 'fait une nouvelle ' + NOMS_PIECES[m.promotion] + ' !' };
+    }
+
+    // 4) Une fourchette : la pièce attaque 2 cibles en même temps (et elle est en sécurité)
+    const cibles = ciblesDeFourchette(apres, m.to, couleur, SA_PIECE);
+    if (cibles.length >= 2 && !estEnDanger(apres, m.to)) {
+        return { sorte: 'fourchette', texte: 'fait une fourchette : ' + TA_PIECE[m.piece] + ' attaque ' + cibles[0] + ' et ' + cibles[1] + ' en même temps.' };
+    }
+
+    // 5) On met à l'abri une pièce qui était attaquée
+    if (m.piece !== 'k' && estEnDanger(avant, m.from) && !estEnDanger(apres, m.to)) {
+        return { sorte: 'sauve', texte: 'met ' + TA_PIECE[m.piece] + ' à l\'abri : ' + (estFeminin(m.piece) ? 'elle' : 'il') + ' était ' + accorder('attaqué', m.piece) + ' en ' + m.from + '.' };
+    }
+
+    // 6) On protège une autre pièce qui était en danger (la plus précieuse)
+    const mesCases = casesDesPieces(avant, couleur);
+    let protegee = null;
+    for (let i = 0; i < mesCases.length; i++) {
+        const nomCase = mesCases[i];
+        if (nomCase === m.from) {
+            continue;
+        }
+        if (estEnDanger(avant, nomCase) && apres.get(nomCase) && !estEnDanger(apres, nomCase)) {
+            if (protegee === null || VALEURS[avant.get(nomCase).type] > VALEURS[avant.get(protegee).type]) {
+                protegee = nomCase;
+            }
+        }
+    }
+    if (protegee !== null) {
+        const type = avant.get(protegee).type;
+        return { sorte: 'protege', texte: 'protège ' + TA_PIECE[type] + ' en ' + protegee + ', qui était en danger.' };
+    }
+
+    // 7) On menace une pièce adverse mal protégée
+    const casesAdverses = casesDesPieces(apres, adversaire);
+    for (let i = 0; i < casesAdverses.length; i++) {
+        const nomCase = casesAdverses[i];
+        const cible = apres.get(nomCase);
+        if (cible.type !== 'p' && cible.type !== 'k' && estEnDanger(apres, nomCase) && !estEnDanger(avant, nomCase)) {
+            return { sorte: 'menace', texte: 'menace ' + LA_PIECE[cible.type] + ' en ' + nomCase + ', qui n\'est pas assez ' + accorder('protégé', cible.type) + '.' };
+        }
+    }
+
+    // 8) Un échec
+    if (apres.inCheck()) {
+        return { sorte: 'echec', texte: 'met le roi adverse en échec et force sa réponse.' };
+    }
+
+    // 9) Le roque
+    if (m.san === 'O-O' || m.san === 'O-O-O') {
+        return { sorte: 'roque', texte: 'met ton roi en sécurité en roquant.' };
+    }
+
+    // 10) Les idées d'ouverture : développer, prendre le centre
+    const numeroCoup = parseInt(fenAvant.split(' ')[5]);
+    if (numeroCoup <= 12) {
+        let rangeeDepart = '8';
+        if (couleur === 'w') {
+            rangeeDepart = '1';
+        }
+        if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === rangeeDepart) {
+            return { sorte: 'developpe', texte: 'développe ' + TA_PIECE[m.piece] + ' vers une case active.' };
+        }
+        if (m.piece === 'p' && (m.to[0] === 'd' || m.to[0] === 'e')) {
+            return { sorte: 'centre', texte: 'prend de la place au centre.' };
+        }
+    }
+
+    // 11) Un pion qui avance vers la promotion
+    if (m.piece === 'p') {
+        const rangee = parseInt(m.to[1]);
+        if ((couleur === 'w' && rangee >= 6) || (couleur === 'b' && rangee <= 3)) {
+            return { sorte: 'pion', texte: 'pousse ton pion vers la promotion.' };
+        }
+    }
+
+    // 12) Sinon : selon la position
+    const chances = contexte.chances;
+    if (chances >= 70) {
+        return { sorte: 'defaut', texte: 'garde ton avantage.' };
+    }
+    if (chances >= 40) {
+        return { sorte: 'defaut', texte: 'garde l\'équilibre.' };
+    }
+    return { sorte: 'defaut', texte: 'limite les dégâts dans une position difficile.' };
+}
+
+
+// -------------------------------------------------------------
+//  4) Les explications en mots (comme le coach de chess.com)
+// -------------------------------------------------------------
+
+function expliquerFaute(infos, contexte) {
     const coup = infos.coup;
     const meilleurSan = infos.meilleurSan;
+    let adversaire = 'w';
+    if (coup.couleur === 'w') {
+        adversaire = 'b';
+    }
 
     // a) Le coup permet à l'adversaire de faire mat
     if (infos.matSubi !== null && infos.matSubiAvant === null) {
         if (infos.matSubi === 1) {
-            return {
-                type: 'mat_permis',
-                texte: "Ce coup laisse l'adversaire faire mat tout de suite avec " + infos.reponseSan + '.'
-            };
+            return { type: 'mat_permis', texte: 'Ce coup permet à l\'adversaire de faire mat tout de suite avec ' + infos.reponseSan + ' !' };
         }
-        return {
-            type: 'mat_permis',
-            texte: "Ce coup permet à l'adversaire de faire mat en " + infos.matSubi + ' (ça commence par ' + infos.reponseSan + ').'
-        };
+        return { type: 'mat_permis', texte: 'Ce coup permet à l\'adversaire de lancer un mat en ' + infos.matSubi + ' (ça commence par ' + infos.reponseSan + ').' };
     }
 
     // b) On avait un mat et on l'a raté
@@ -376,65 +606,132 @@ function expliquerFaute(infos) {
         if (infos.matAvant === 1) {
             return { type: 'mat_rate', texte: 'Tu avais un mat en 1 avec ' + meilleurSan + ' !' };
         }
-        return { type: 'mat_rate', texte: 'Tu avais un mat en ' + infos.matAvant + ' qui commence par ' + meilleurSan + '.' };
+        return { type: 'mat_rate', texte: 'Tu as raté un mat en ' + infos.matAvant + ' qui commençait par ' + meilleurSan + '.' };
     }
 
-    // c) Le coup perd du matériel
-    if (infos.perteMateriel >= 1 && infos.reponseEstPrise) {
-        let debut = '';
-        if (infos.categorie === 'rate') {
-            debut = "L'adversaire venait de faire une erreur, mais ";
-        }
-        const quoi = decrireMateriel(infos.perteMateriel, infos.piecePrise);
-        let texte = 'Après ' + infos.reponseSan + ', tu perds ' + quoi + '.';
-        if (infos.piecePrise && infos.piecePrise !== 'p' && infos.caseprise) {
-            let pris = 'pris';
-            if (infos.piecePrise === 'r' || infos.piecePrise === 'q') {
-                pris = 'prise';
+    // Le début de la phrase si l'adversaire venait de se tromper
+    let debut = '';
+    if (infos.categorie === 'rate') {
+        debut = 'L\'adversaire venait de se tromper, mais ';
+    }
+
+    // c) Le coup perd du matériel : on dit POURQUOI (sans défense, défense enlevée...)
+    if (infos.perteMateriel >= 1 && infos.reponseEstPrise && infos.caseprise) {
+        const jeuAvant = new Chess(contexte.fenAvant);
+        const jeuApres = new Chess(contexte.fenApres);
+        const nomCase = infos.caseprise;
+        const type = infos.piecePrise;
+        const piece = TA_PIECE[type];
+        const reponse = infos.reponseSan;
+        const protegeeApres = jeuApres.attackers(nomCase, coup.couleur).length > 0;
+        let texte = '';
+
+        if (nomCase === coup.a) {
+            // La pièce qu'on vient de jouer
+            if (!protegeeApres) {
+                texte = 'Ce coup met ' + piece + ' en ' + nomCase + ' sans défense : l\'adversaire ' + pronom(type) + ' prend avec ' + reponse + '.';
+            } else {
+                texte = 'Ce coup met ' + piece + ' en ' + nomCase + ' là où une pièce qui vaut moins peut ' + pronom(type) + ' prendre : après ' + reponse + ', tu perds du matériel.';
             }
-            const laPiece = TA_PIECE[infos.piecePrise];
-            texte = laPiece.charAt(0).toUpperCase() + laPiece.slice(1) + ' en ' + infos.caseprise
-                + ' peut être ' + pris + ' : après ' + infos.reponseSan + ', tu perds ' + quoi + '.';
+        } else {
+            const protegeeAvant = jeuAvant.get(nomCase) !== null && jeuAvant.attackers(nomCase, coup.couleur).length > 0;
+            if (protegeeAvant && !protegeeApres) {
+                texte = 'Ce coup enlève la défense de ' + piece + ' en ' + nomCase + ' : l\'adversaire ' + pronom(type) + ' prend avec ' + reponse + '.';
+            } else if (jeuAvant.get(nomCase) && estEnDanger(jeuAvant, nomCase)) {
+                texte = majuscule(piece) + ' en ' + nomCase + ' était ' + accorder('attaqué', type) + ', et ce coup ne ' + pronom(type) + ' sauve pas : l\'adversaire ' + pronom(type) + ' prend avec ' + reponse + '.';
+            } else if (!protegeeApres) {
+                texte = 'Comme ' + piece + ' en ' + nomCase + ' est sans défense, ce coup te fait perdre du matériel (' + reponse + ').';
+            } else {
+                texte = 'Après ' + reponse + ', tu perds ' + decrireMateriel(infos.perteMateriel, type) + '.';
+            }
+        }
+
+        // On perd plus que la pièce prise ? On le dit
+        if (VALEURS[type] < infos.perteMateriel - 1) {
+            texte = texte + ' Au total, tu perds ' + decrireMateriel(infos.perteMateriel, null) + '.';
         }
         if (debut !== '') {
-            texte = debut + texte.charAt(0).toLowerCase() + texte.slice(1);
+            texte = debut + minuscule(texte);
         }
-        return { type: 'piece_en_prise', texte: texte + ' Le meilleur coup était ' + meilleurSan + '.' };
+        return { type: 'piece_en_prise', texte: texte };
     }
 
-    // d) On pouvait gagner du matériel
-    if (infos.gainPossible >= 2 && infos.gainJoue < 1) {
-        let texte = 'Tu pouvais ' + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' avec ' + meilleurSan + '.';
+    // d) Le coup permet une fourchette à l'adversaire
+    if (contexte.pvAdversaire.length > 0 && !infos.reponseEstPrise) {
+        const jeu = new Chess(contexte.fenApres);
+        try {
+            const r = jeu.move(uciVersObjet(contexte.pvAdversaire[0]));
+            const cibles = ciblesDeFourchette(jeu, r.to, adversaire, TA_PIECE);
+            if (cibles.length >= 2 && !estEnDanger(jeu, r.to)) {
+                let texte = 'Ce coup permet une fourchette : après ' + infos.reponseSan + ', ' + SA_PIECE[r.piece] + ' attaque ' + cibles[0] + ' et ' + cibles[1] + ' en même temps.';
+                if (debut !== '') {
+                    texte = debut + minuscule(texte);
+                }
+                return { type: 'fourchette', texte: texte };
+            }
+        } catch (erreur) {
+            // rien
+        }
+    }
+
+    // e) On pouvait gagner du matériel
+    if (infos.gainPossible - Math.max(0, infos.gainJoue) >= 2) {
+        const action = decrireAction(contexte.fenAvant, infos.meilleurUci, coup.couleur, contexte);
+        let texte;
+        if (action && action.sorte === 'gratuit' && infos.pieceGagnable) {
+            texte = 'Tu as raté l\'occasion de prendre ' + LA_PIECE[infos.pieceGagnable] + ' en ' + infos.meilleurUci.slice(2, 4) + ', qui n\'était pas ' + accorder('protégé', infos.pieceGagnable) + ', avec ' + meilleurSan + '.';
+        } else {
+            texte = 'Tu pouvais ' + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' avec ' + meilleurSan + '.';
+        }
         if (infos.categorie === 'rate') {
-            texte = "L'adversaire venait de faire une erreur : tu pouvais "
-                + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' avec ' + meilleurSan + '.';
+            texte = 'L\'adversaire venait de se tromper : ' + minuscule(texte);
         }
         return { type: 'materiel_rate', texte: texte };
     }
 
-    // e) Occasion ratée (sans matériel en jeu)
+    // e bis) Le meilleur coup prenait une pièce gratuite (et tu ne l'as pas prise)
+    const actionMeilleure = decrireAction(contexte.fenAvant, infos.meilleurUci, coup.couleur, contexte);
+    if (actionMeilleure && actionMeilleure.sorte === 'gratuit' && infos.pieceGagnable && infos.pieceGagnable !== 'p' && coup.a !== infos.meilleurUci.slice(2, 4)) {
+        let texte = 'Tu as raté l\'occasion de prendre ' + LA_PIECE[infos.pieceGagnable] + ' en ' + infos.meilleurUci.slice(2, 4)
+            + ', qui n\'était pas ' + accorder('protégé', infos.pieceGagnable) + ', avec ' + meilleurSan + '.';
+        if (infos.categorie === 'rate') {
+            texte = 'L\'adversaire venait de se tromper : ' + minuscule(texte);
+        }
+        return { type: 'materiel_rate', texte: texte };
+    }
+
+    // f) Occasion ratée (sans matériel en jeu)
     if (infos.categorie === 'rate') {
         return {
             type: 'occasion',
-            texte: "L'adversaire venait de faire une erreur et tu n'en as pas profité. " + meilleurSan
-                + ' te donnait un gros avantage (' + infos.evalMeilleur + ' pour toi, au lieu de ' + infos.evalApres + ').'
+            texte: 'L\'adversaire venait de se tromper, mais ce coup n\'en profite pas : ' + meilleurSan
+                + ' te donnait un gros avantage (' + infos.evalMeilleur + ' au lieu de ' + infos.evalApres + ').'
         };
     }
 
-    // f) Erreur de position (rien de concret à nommer)
-    return {
-        type: 'positionnel',
-        texte: 'Le meilleur coup était ' + meilleurSan + '. Avec ton coup, l\'évaluation passe de '
-            + infos.evalMeilleur + ' à ' + infos.evalApres + ' pour toi.'
-    };
+    // g) Une faute de position (rien de concret à nommer)
+    const chiffres = ' (' + infos.evalMeilleur + ' au lieu de ' + infos.evalApres + ' pour toi)';
+    if (infos.categorie === 'imprecision') {
+        return { type: 'positionnel', texte: 'Pas le coup le plus précis : ' + meilleurSan + ' gardait une meilleure position' + chiffres + '.' };
+    }
+    if (contexte.chancesApres >= 65) {
+        return { type: 'positionnel', texte: 'Tu restes mieux, mais ' + meilleurSan + ' était bien plus fort' + chiffres + '.' };
+    }
+    if (contexte.chancesAvant >= 60 && contexte.chancesApres < 55) {
+        return { type: 'positionnel', texte: 'Ce coup laisse filer ton avantage : ' + meilleurSan + ' était bien meilleur' + chiffres + '.' };
+    }
+    if (contexte.chancesApres < 40 && contexte.chancesAvant >= 45) {
+        return { type: 'positionnel', texte: 'Ce coup donne l\'avantage à l\'adversaire : ' + meilleurSan + ' était bien meilleur' + chiffres + '.' };
+    }
+    return { type: 'positionnel', texte: 'Ce coup affaiblit ta position : ' + meilleurSan + ' était bien meilleur' + chiffres + '.' };
 }
 
 
-function expliquerBonCoup(infos) {
+function expliquerBonCoup(infos, contexte) {
     const categorie = infos.categorie;
 
     if (infos.coup.san.indexOf('#') !== -1) {
-        return 'Échec et mat !';
+        return 'Échec et mat ! Bien joué.';
     }
     if (categorie === 'theorie') {
         if (infos.ouverture) {
@@ -453,27 +750,37 @@ function expliquerBonCoup(infos) {
         return 'Le seul coup possible.';
     }
     if (categorie === 'brillant') {
+        if (infos.matApres === 1) {
+            return 'Sacrifice brillant ! Tu donnes du matériel, mais le mat arrive au prochain coup.';
+        }
         if (infos.matApres !== null) {
             return 'Sacrifice brillant ! Tu donnes du matériel, mais ça mène à un mat forcé en ' + infos.matApres + '.';
         }
-        if (infos.coup.uci === infos.meilleurUci) {
-            return 'Sacrifice brillant ! Tu donnes une pièce, mais c\'est le meilleur coup de la position.';
-        }
-        return 'Sacrifice brillant ! Tu donnes une pièce, et c\'est presque aussi fort que ' + infos.meilleurSan + '.';
+        return 'Sacrifice brillant ! Tu donnes du matériel, et c\'est ' + (infos.coup.uci === infos.meilleurUci ? 'le meilleur coup' : 'presque le meilleur coup') + ' de la position.';
     }
+
+    // Ce que fait le coup, concrètement
+    let phrase = '';
+    if (infos.matApres === 1) {
+        phrase = 'Ce coup prépare le mat au prochain coup.';
+    } else if (infos.matApres !== null && infos.matApres > 0) {
+        phrase = 'Ce coup lance un mat forcé en ' + infos.matApres + '.';
+    } else {
+        const action = decrireAction(contexte.fenAvant, infos.coup.uci, infos.coup.couleur, { precedent: contexte.precedent, chances: contexte.chancesApres });
+        phrase = 'Ce coup ' + (action ? action.texte : 'garde une bonne position.');
+    }
+
     if (categorie === 'genial') {
-        return 'Le seul bon coup ici ! Les autres coups étaient beaucoup moins bons (' + infos.secondSan + ' donnait seulement ' + infos.evalSecond + ' pour toi).';
-    }
-    if (categorie === 'meilleur') {
-        if (infos.matApres !== null) {
-            return 'Le meilleur coup : mat en ' + infos.matApres + '.';
+        let autres = '';
+        if (infos.secondSan) {
+            autres = ' Les autres coups étaient beaucoup moins bons (' + infos.secondSan + ' donnait seulement ' + infos.evalSecond + ').';
         }
-        return 'Le meilleur coup de la position.';
+        return 'Le seul bon coup ! ' + phrase + autres;
     }
-    if (categorie === 'excellent') {
-        return 'Très bon coup, presque aussi bon que ' + infos.meilleurSan + '.';
+    if (categorie === 'bon') {
+        return phrase + ' Mais ' + infos.meilleurSan + ' était un peu mieux.';
     }
-    return 'Bon coup, mais ' + infos.meilleurSan + ' était un peu mieux.';
+    return phrase;
 }
 
 
@@ -481,9 +788,6 @@ function expliquerBonCoup(infos) {
 //  4 bis) Pourquoi le meilleur coup est le meilleur
 //  (sans IA : on regarde ce que le coup fait concrètement)
 // -------------------------------------------------------------
-
-const LA_PIECE = { p: 'le pion', n: 'le cavalier', b: 'le fou', r: 'la tour', q: 'la dame', k: 'le roi' };
-
 
 function valeurAttaquant(jeu, nomCase) {
     const piece = jeu.get(nomCase);
@@ -567,139 +871,45 @@ function texteSuite(fen, pv, maximum) {
 }
 
 
-function expliquerMeilleurCoup(fenAvant, pv, couleur, infos) {
+// La phrase sous « Meilleur coup : X » (le coup que tu n'as pas joué)
+function expliquerMeilleurCoup(fenAvant, pv, couleur, infos, contexte) {
     if (!pv || pv.length === 0) {
         return { texte: '', suite: '' };
     }
-
-    let adversaire = 'w';
-    if (couleur === 'w') {
-        adversaire = 'b';
-    }
-
-    const avant = new Chess(fenAvant);
-    const apres = new Chess(fenAvant);
-    let coup;
-    try {
-        coup = apres.move(uciVersObjet(pv[0]));
-    } catch (erreur) {
-        return { texte: '', suite: '' };
-    }
-
     const suite = texteSuite(fenAvant, pv, 6);
-    const maPiece = TA_PIECE[coup.piece];
 
     // a) Un mat
     if (infos.matAvant !== null) {
         if (infos.matAvant === 1) {
-            return { texte: 'C\'est échec et mat !', suite: suite };
+            return { texte: 'Ce coup fait échec et mat !', suite: suite };
         }
-        return { texte: 'Il mène à un mat forcé en ' + infos.matAvant + ' coups.', suite: suite };
+        return { texte: 'Ce coup lance un mat forcé en ' + infos.matAvant + '.', suite: suite };
     }
 
-    // a bis) Ton coup laissait un mat : le meilleur coup l'évite
+    // b) Ton coup laissait un mat : le meilleur coup l'évite
     if (infos.matSubi !== null && infos.matSubiAvant === null) {
-        return { texte: 'Il évite le mat : ton coup laissait l\'adversaire faire mat en ' + infos.matSubi + '.', suite: suite };
+        return { texte: 'Ce coup évite le mat : ton coup laissait l\'adversaire faire mat en ' + infos.matSubi + '.', suite: suite };
     }
 
-    // b) Il gagne du matériel
-    if (infos.gainPossible >= 1) {
-        if (coup.captured && VALEURS[coup.captured] >= infos.gainPossible - 1 && coup.captured !== 'p') {
-            return { texte: 'Il prend ' + LA_PIECE[coup.captured] + ' en ' + coup.to + ' sans rien perdre en retour.', suite: suite };
-        }
-        return { texte: 'Il permet de ' + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' (regarde la suite).', suite: suite };
+    const action = decrireAction(fenAvant, pv[0], couleur, { precedent: contexte.precedent, chances: contexte.chancesAvant });
+    if (!action) {
+        return { texte: '', suite: suite };
     }
 
-    // c) Une fourchette : la pièce attaque 2 cibles en même temps
-    const cibles = [];
-    const casesAdverses = casesDesPieces(apres, adversaire);
-    for (let i = 0; i < casesAdverses.length; i++) {
-        const nomCase = casesAdverses[i];
-        if (apres.attackers(nomCase, couleur).indexOf(coup.to) === -1) {
-            continue;
+    // c) Il gagne du matériel
+    if (infos.gainPossible >= 2) {
+        if (action.sorte === 'gratuit' || action.sorte === 'gain' || action.sorte === 'fourchette' || action.sorte === 'mat') {
+            return { texte: 'Ce coup ' + action.texte, suite: suite };
         }
-        const cible = apres.get(nomCase);
-        const pasProtegee = apres.attackers(nomCase, adversaire).length === 0;
-        if (cible.type === 'k' || VALEURS[cible.type] > VALEURS[coup.piece] || (pasProtegee && cible.type !== 'p')) {
-            cibles.push(cible.type === 'k' ? 'le roi' : LA_PIECE[cible.type] + ' en ' + nomCase);
-        }
-    }
-    if (cibles.length >= 2 && !estEnDanger(apres, coup.to)) {
-        return { texte: 'Fourchette : ' + maPiece + ' attaque ' + cibles[0] + ' et ' + cibles[1] + ' en même temps.', suite: suite };
+        return { texte: 'Ce coup permet de ' + decrireGain(infos.gainPossible, infos.pieceGagnable) + ' (regarde la suite).', suite: suite };
     }
 
-    // d) Il sauve une pièce qui était attaquée
-    if (coup.piece !== 'k' && estEnDanger(avant, coup.from) && !estEnDanger(apres, coup.to)) {
-        let elle = 'il';
-        if (coup.piece === 'r' || coup.piece === 'q') {
-            elle = 'elle';
-        }
-        let attaquee = 'attaqué';
-        if (elle === 'elle') {
-            attaquee = 'attaquée';
-        }
-        return { texte: 'Il met ' + maPiece + ' à l\'abri : ' + elle + ' était ' + attaquee + ' en ' + coup.from + '.', suite: suite };
+    // d) Ton coup perdait du matériel : le meilleur coup garde tout protégé
+    if (infos.perteMateriel >= 1 && (action.sorte === 'defaut' || action.sorte === 'centre' || action.sorte === 'developpe')) {
+        return { texte: 'Ce coup évite de perdre ' + decrireMateriel(infos.perteMateriel, infos.piecePrise) + ' : avec lui, tout reste protégé.', suite: suite };
     }
 
-    // e) Il protège une autre pièce (on parle de la plus précieuse)
-    const mesCases = casesDesPieces(avant, couleur);
-    let protegee = null;
-    for (let i = 0; i < mesCases.length; i++) {
-        const nomCase = mesCases[i];
-        if (nomCase === coup.from) {
-            continue;
-        }
-        if (estEnDanger(avant, nomCase) && apres.get(nomCase) && !estEnDanger(apres, nomCase)) {
-            if (protegee === null || VALEURS[avant.get(nomCase).type] > VALEURS[avant.get(protegee).type]) {
-                protegee = nomCase;
-            }
-        }
-    }
-    if (protegee !== null) {
-        return { texte: 'Il protège ' + TA_PIECE[avant.get(protegee).type] + ' en ' + protegee + ', qui était en danger.', suite: suite };
-    }
-
-    // f) Il évite une perte de matériel (ton coup en perdait)
-    if (infos.perteMateriel >= 1) {
-        return { texte: 'Il évite de perdre ' + decrireMateriel(infos.perteMateriel, infos.piecePrise) + ' : avec lui, tout reste protégé.', suite: suite };
-    }
-
-    // g) Une promotion
-    if (coup.promotion) {
-        return { texte: 'Il fait une nouvelle ' + (coup.promotion === 'q' ? 'dame' : NOMS_PIECES[coup.promotion]) + '.', suite: suite };
-    }
-
-    // h) Il crée une menace
-    for (let i = 0; i < casesAdverses.length; i++) {
-        const nomCase = casesAdverses[i];
-        const cible = apres.get(nomCase);
-        if (cible.type !== 'p' && cible.type !== 'k' && estEnDanger(apres, nomCase) && !estEnDanger(avant, nomCase)) {
-            return { texte: 'Il menace ' + LA_PIECE[cible.type] + ' en ' + nomCase + ', qui n\'est pas assez protégé' + (cible.type === 'r' || cible.type === 'q' ? 'e' : '') + '.', suite: suite };
-        }
-    }
-
-    // i) Un échec qui force l'adversaire
-    if (apres.inCheck()) {
-        return { texte: 'Il met le roi adverse en échec et force sa réponse.', suite: suite };
-    }
-
-    // j) Les idées d'ouverture
-    const numeroCoup = parseInt(fenAvant.split(' ')[5]);
-    if (coup.san === 'O-O' || coup.san === 'O-O-O') {
-        return { texte: 'Il met ton roi en sécurité en roquant.', suite: suite };
-    }
-    if (numeroCoup <= 12) {
-        const rangeeDepart = couleur === 'w' ? '1' : '8';
-        if ((coup.piece === 'n' || coup.piece === 'b') && coup.from[1] === rangeeDepart) {
-            return { texte: 'Il développe ' + maPiece + ' vers une case active.', suite: suite };
-        }
-        if (coup.piece === 'p' && (coup.to[0] === 'd' || coup.to[0] === 'e')) {
-            return { texte: 'Il prend de la place au centre.', suite: suite };
-        }
-    }
-
-    // k) Sinon : il garde la meilleure position
-    return { texte: 'Il garde la meilleure position (' + infos.evalMeilleur + ' pour toi au lieu de ' + infos.evalApres + ').', suite: suite };
+    return { texte: 'Ce coup ' + action.texte, suite: suite };
 }
 
 
@@ -908,6 +1118,212 @@ export async function evaluerPosition(moteur, fen, profondeur) {
 //    ouverture   : nom de l'ouverture (ou null)
 //  }
 // -------------------------------------------------------------
+// -------------------------------------------------------------
+//  Les phrases d'un coup (explication + pourquoi le meilleur coup).
+//  p : { coup, fenAvant, fenApres, avant, apres, precedent, ouverture }
+//  Sert pendant l'analyse ET à l'affichage (pour les parties déjà
+//  analysées : les phrases se mettent à jour sans tout réanalyser).
+// -------------------------------------------------------------
+function textesDuCoup(p, categorie, extra) {
+    const coup = p.coup;
+    const couleur = coup.couleur;
+    let adversaire = 'w';
+    if (couleur === 'w') {
+        adversaire = 'b';
+    }
+    const avant = p.avant;
+    const apres = p.apres;
+    const fenAvant = p.fenAvant;
+    const fenApres = p.fenApres;
+
+    const chancesAvant = chancesPour(avant.ev, couleur);
+    const chancesApres = chancesPour(apres.ev, couleur);
+
+    let meilleurUci = null;
+    if (avant.lignes.length > 0) {
+        meilleurUci = avant.lignes[0].pv[0];
+    }
+
+    // Le matériel après la réponse de l'adversaire et notre réponse
+    const bilanAvant = bilanMateriel(new Chess(fenAvant), couleur);
+    let pvAdversaire = [];
+    if (apres.lignes.length > 0) {
+        pvAdversaire = apres.lignes[0].pv;
+    }
+    const bilansJoues = bilansDeLigne(fenApres, pvAdversaire, couleur, 2);
+    let bilanFinal = bilanMateriel(new Chess(fenApres), couleur);
+    if (bilansJoues.length >= 1) {
+        bilanFinal = bilansJoues[bilansJoues.length - 1];
+    }
+    const perteMateriel = bilanAvant - bilanFinal;
+
+    const infos = {
+        coup: coup,
+        categorie: categorie,
+        meilleurSan: uciVersSan(fenAvant, meilleurUci),
+        meilleurUci: meilleurUci,
+        matAvant: matPour(avant.ev, couleur),
+        matApres: matPour(apres.ev, couleur),
+        matSubi: matPour(apres.ev, adversaire),
+        matSubiAvant: matPour(avant.ev, adversaire),
+        evalMeilleur: texteEvalPour(avant.ev, couleur),
+        evalApres: texteEvalPour(apres.ev, couleur),
+        secondSan: (extra && extra.secondSan) || '',
+        evalSecond: (extra && extra.evalSecond) || '',
+        ouverture: p.ouverture || null,
+        perteMateriel: perteMateriel,
+        reponseSan: '',
+        reponseEstPrise: false,
+        piecePrise: null,
+        caseprise: null,
+        gainPossible: 0,
+        gainJoue: -perteMateriel,
+        pieceGagnable: null
+    };
+
+    // La meilleure réponse de l'adversaire
+    if (pvAdversaire.length > 0) {
+        const positionApres = new Chess(fenApres);
+        const caseVisee = pvAdversaire[0].slice(2, 4);
+        const pieceSurCase = positionApres.get(caseVisee);
+        infos.reponseSan = uciVersSan(fenApres, pvAdversaire[0]);
+        if (pieceSurCase && pieceSurCase.color === couleur) {
+            infos.reponseEstPrise = true;
+            infos.piecePrise = pieceSurCase.type;
+            infos.caseprise = caseVisee;
+        }
+    }
+
+    // Ce qu'on aurait pu gagner avec le meilleur coup
+    if (avant.lignes.length > 0) {
+        const pvMeilleur = avant.lignes[0].pv;
+        const bilansMeilleur = bilansDeLigne(fenAvant, pvMeilleur, couleur, 4);
+        if (bilansMeilleur.length >= 2) {
+            let indexFin = 1;
+            if (bilansMeilleur.length >= 4) {
+                indexFin = 3;
+            }
+            infos.gainPossible = bilansMeilleur[indexFin] - bilanAvant;
+        }
+        const caseMeilleure = pvMeilleur[0] ? pvMeilleur[0].slice(2, 4) : null;
+        if (caseMeilleure) {
+            const cible = new Chess(fenAvant).get(caseMeilleure);
+            if (cible && cible.color !== couleur) {
+                infos.pieceGagnable = cible.type;
+            }
+        }
+    }
+
+    const contexte = {
+        fenAvant: fenAvant,
+        fenApres: fenApres,
+        precedent: p.precedent || null,
+        pvAdversaire: pvAdversaire,
+        chancesAvant: chancesAvant,
+        chancesApres: chancesApres
+    };
+
+    // Pourquoi le meilleur coup est meilleur (seulement si tu ne l'as pas joué)
+    let pourquoiMeilleur = '';
+    let suiteMeilleure = '';
+    const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
+    if (avant.lignes.length > 0 && bonnes.indexOf(categorie) === -1) {
+        const raison = expliquerMeilleurCoup(fenAvant, avant.lignes[0].pv, couleur, infos, contexte);
+        pourquoiMeilleur = raison.texte;
+        suiteMeilleure = raison.suite;
+    }
+
+    let explication;
+    let typeFaute = null;
+    if (categorie === 'imprecision' || categorie === 'erreur' || categorie === 'rate' || categorie === 'gaffe') {
+        const resultat = expliquerFaute(infos, contexte);
+        explication = resultat.texte;
+        typeFaute = resultat.type;
+    } else {
+        explication = expliquerBonCoup(infos, contexte);
+    }
+
+    return {
+        explication: explication,
+        typeFaute: typeFaute,
+        pourquoiMeilleur: pourquoiMeilleur,
+        suiteMeilleure: suiteMeilleure
+    };
+}
+
+
+// Les phrases d'un coup d'une partie DÉJÀ analysée, refaites avec les
+// explications d'aujourd'hui (sans relancer Stockfish).
+// On garde le résultat dans le coup, pour ne pas le refaire à chaque fois.
+const VERSION_PHRASES = 4;
+
+
+// Le nom de l'ouverture atteinte après le coup « index » (ex. après 1.e4 : « Ouverture du pion roi »)
+function nomOuvertureA(analyse, index) {
+    for (let i = index + 1; i >= 1; i--) {
+        const info = chercherPosition(analyse.positions[i]);
+        if (info && info.nom) {
+            return info.nom;
+        }
+    }
+    if (analyse.ouverture) {
+        return analyse.ouverture.nom;
+    }
+    return null;
+}
+
+export function phrasesDuCoup(analyse, index) {
+    const coup = analyse.coups[index];
+    if (!coup) {
+        return null;
+    }
+    if (coup.phrases && coup.phrases.version === VERSION_PHRASES) {
+        return coup.phrases;
+    }
+    const anciennes = {
+        explication: coup.explication,
+        pourquoiMeilleur: coup.pourquoiMeilleur,
+        suiteMeilleure: coup.suiteMeilleure,
+        version: VERSION_PHRASES
+    };
+    // Pas de ligne du moteur enregistrée : on garde les anciennes phrases
+    if (!coup.ligneMeilleure || coup.ligneMeilleure.length === 0 || !analyse.positions || !analyse.evals) {
+        return anciennes;
+    }
+    // « Génial » parle du 2e meilleur coup, qui n'est pas enregistré : on garde l'ancienne phrase
+    if (coup.categorie === 'genial') {
+        coup.phrases = anciennes;
+        return anciennes;
+    }
+
+    const suivant = analyse.coups[index + 1];
+    let lignesApres = [];
+    if (suivant && suivant.ligneMeilleure && suivant.ligneMeilleure.length > 0) {
+        lignesApres = [{ pv: suivant.ligneMeilleure, ev: analyse.evals[index + 1] }];
+    }
+    let resultat = null;
+    try {
+        resultat = textesDuCoup({
+            coup: coup,
+            fenAvant: analyse.positions[index],
+            fenApres: analyse.positions[index + 1],
+            avant: { ev: analyse.evals[index], lignes: [{ pv: coup.ligneMeilleure, ev: analyse.evals[index] }] },
+            apres: { ev: analyse.evals[index + 1], lignes: lignesApres },
+            precedent: index > 0 ? analyse.coups[index - 1] : null,
+            ouverture: nomOuvertureA(analyse, index)
+        }, coup.categorie, null);
+    } catch (erreur) {
+        console.error('Phrases du coup', index, erreur);
+    }
+    if (!resultat) {
+        return anciennes;
+    }
+    resultat.version = VERSION_PHRASES;
+    coup.phrases = resultat;
+    return resultat;
+}
+
+
 export function classerCoup(p) {
     const coup = p.coup;
     const couleur = coup.couleur;
@@ -1049,89 +1465,17 @@ export function classerCoup(p) {
 
     // --- Précision du coup ---
     const precision = precisionCoup(perte);
-
     const meilleurSan = uciVersSan(fenAvant, meilleurUci);
 
-    // --- Explication ---
-    const infos = {
-        coup: coup,
-        categorie: categorie,
-        meilleurSan: meilleurSan,
-        meilleurUci: meilleurUci,
-        matAvant: matAvant,
-        matApres: matApres,
-        matSubi: matSubi,
-        matSubiAvant: matSubiAvant,
-        evalMeilleur: texteEvalPour(avant.ev, couleur),
-        evalApres: texteEvalPour(apres.ev, couleur),
-        secondSan: secondSan,
-        evalSecond: evalSecond,
-        ouverture: p.ouverture || null,
-        perteMateriel: perteMateriel,
-        reponseSan: '',
-        reponseEstPrise: false,
-        piecePrise: null,
-        caseprise: null,
-        gainPossible: 0,
-        gainJoue: -perteMateriel,
-        pieceGagnable: null
-    };
-
-    // La meilleure réponse de l'adversaire
-    if (pvAdversaire.length > 0) {
-        const positionApres = new Chess(fenApres);
-        const caseVisee = pvAdversaire[0].slice(2, 4);
-        const pieceSurCase = positionApres.get(caseVisee);
-        infos.reponseSan = uciVersSan(fenApres, pvAdversaire[0]);
-        if (pieceSurCase && pieceSurCase.color === couleur) {
-            infos.reponseEstPrise = true;
-            infos.piecePrise = pieceSurCase.type;
-            infos.caseprise = caseVisee;
-        }
-    }
-
-    // Ce qu'on aurait pu gagner avec le meilleur coup
-    if (avant.lignes.length > 0) {
-        const pvMeilleur = avant.lignes[0].pv;
-        const bilansMeilleur = bilansDeLigne(fenAvant, pvMeilleur, couleur, 4);
-        if (bilansMeilleur.length >= 2) {
-            let indexFin = 1;
-            if (bilansMeilleur.length >= 4) {
-                indexFin = 3;
-            }
-            infos.gainPossible = bilansMeilleur[indexFin] - bilanAvant;
-        }
-        const caseMeilleure = pvMeilleur[0] ? pvMeilleur[0].slice(2, 4) : null;
-        if (caseMeilleure) {
-            const cible = new Chess(fenAvant).get(caseMeilleure);
-            if (cible && cible.color !== couleur) {
-                infos.pieceGagnable = cible.type;
-            }
-        }
-    }
-
-    // Pourquoi le meilleur coup est meilleur (seulement si tu ne l'as pas joué)
-    let pourquoiMeilleur = '';
-    let suiteMeilleure = '';
+    // --- Les explications en mots ---
+    const textes = textesDuCoup(p, categorie, { secondSan: secondSan, evalSecond: evalSecond });
+    const explication = textes.explication;
+    const typeFaute = textes.typeFaute;
+    const pourquoiMeilleur = textes.pourquoiMeilleur;
+    const suiteMeilleure = textes.suiteMeilleure;
     let ligneMeilleure = [];
     if (avant.lignes.length > 0) {
         ligneMeilleure = avant.lignes[0].pv.slice(0, 8);
-        const bonnes = ['meilleur', 'brillant', 'genial', 'theorie', 'force'];
-        if (bonnes.indexOf(categorie) === -1) {
-            const raison = expliquerMeilleurCoup(fenAvant, avant.lignes[0].pv, couleur, infos);
-            pourquoiMeilleur = raison.texte;
-            suiteMeilleure = raison.suite;
-        }
-    }
-
-    let explication;
-    let typeFaute = null;
-    if (categorie === 'imprecision' || categorie === 'erreur' || categorie === 'rate' || categorie === 'gaffe') {
-        const resultat = expliquerFaute(infos);
-        explication = resultat.texte;
-        typeFaute = resultat.type;
-    } else {
-        explication = expliquerBonCoup(infos);
     }
 
     return {

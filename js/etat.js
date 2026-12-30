@@ -6,7 +6,7 @@
 //    les pages qui écoutent sont prévenues.
 // =============================================================
 
-import { lireReglage } from './stockage.js';
+import { lireReglage, ecrireReglage } from './stockage.js';
 
 
 export const etat = {
@@ -35,10 +35,23 @@ export const etat = {
         // 13 = la profondeur sur laquelle la précision a été calibrée (la plus proche de chess.com)
         profondeur: lireReglage('profondeur2', 13),
         nbAuto: lireReglage('nbAuto', 10),
-        pieces: lireReglage('pieces', 'maestro'),
+        pieces: piecesDeDepart(),
         plateau: lireReglage('plateau', 'vert')
     }
 };
+
+
+// Le jeu de pièces : Tatiana par défaut (le plus proche du style de chess.com).
+// Une seule fois : si tu avais l'ancien défaut (Maestro), on passe à Tatiana.
+function piecesDeDepart() {
+    if (!lireReglage('pieces-v17', false)) {
+        ecrireReglage('pieces-v17', true);
+        if (lireReglage('pieces', 'maestro') === 'maestro') {
+            ecrireReglage('pieces', 'tatiana');
+        }
+    }
+    return lireReglage('pieces', 'tatiana');
+}
 
 
 const abonnes = [];
@@ -83,7 +96,9 @@ export function estAnalysable(partie) {
 
 // Les jeux de pièces et les couleurs d'échiquier au choix
 export const JEUX_PIECES = [
+    { cle: 'tatiana', nom: 'Tatiana' },
     { cle: 'maestro', nom: 'Maestro' },
+    { cle: 'gioco', nom: 'Gioco' },
     { cle: 'staunty', nom: 'Staunty' },
     { cle: 'cardinal', nom: 'Cardinal' },
     { cle: 'california', nom: 'California' },

@@ -19,7 +19,8 @@ import { analyserCoupEssaye } from '../explorateur.js';
 import { hibou, humeurDuCoup } from '../hibou.js';
 import { jouerSon, sonDuCoup, sonActif, basculerSon } from '../sons.js';
 import { CATEGORIES, ORDRE_CATEGORIES, FAUTES, pastille, iconeCategorie } from '../categories.js';
-import { chancesBlancs, texteEval } from '../analyse.js';
+import { chancesBlancs, texteEval, phrasesDuCoup } from '../analyse.js';
+import { voixDisponible, voixActive, basculerVoix, parlerBientot, taire, oublierDernier } from '../voix.js';
 import { grapheEval, grapheTemps, formaterDuree, formaterHorloge } from '../graphiques.js';
 import { ICONES, iconeCadence } from '../icones.js';
 import { decouperOuverture } from '../ouvertures-fr.js';
@@ -43,6 +44,7 @@ let variante = null;
 let selection = null;        // la case de la pièce choisie (ex. "e2")
 let coupDuMoteur = false;    // vrai pendant qu'on joue le coup de la flèche jaune
 let glisse = null;           // la pièce qu'on est en train de glisser
+let aDire = null;            // ce que le coach va dire à voix haute { texte, cle }
 
 
 export function afficher(nouveauConteneur, id, plyDemande) {
@@ -109,6 +111,7 @@ export function afficher(nouveauConteneur, id, plyDemande) {
 
 
 export function quitter() {
+    taire();
     if (ecouteClavier) {
         document.removeEventListener('keydown', ecouteClavier);
         ecouteClavier = null;
@@ -841,7 +844,7 @@ function dessinerCoachMini() {
         contenu = '<span class="rond-chargement mini"></span><span><b>' + echapper(coup.san) + '</b> · je regarde…</span>';
     } else if (coup && coup.categorie && CATEGORIES[coup.categorie]) {
         const info = CATEGORIES[coup.categorie];
-        contenu = iconeCategorie(coup.categorie, 22) + '<span style="color:' + info.couleur + '"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>';
+        contenu = iconeCategorie(coup.categorie, 22) + '<span style="color:' + info.couleur + '"><b>' + sanAvecFigurine(coup.san) + '</b> ' + info.phrase + '</span>';
         // En variante : le prochain meilleur coup (la flèche jaune)
         if (variante && coup.prochain) {
             contenu = contenu + '<span class="puce-prochain" data-jouer-prochain>' + ICONES.suivant + 'Jouer ' + echapper(coup.prochain.san) + '</span>';
@@ -1167,6 +1170,7 @@ function dessinerCorps() {
         return;
     }
     const partie = trouverPartie(idPartie);
+    aDire = null;
 
     if (onglet === 'coups') {
         corps.innerHTML = blocGraphe() + '<div class="carte-verre bloc-liste">' + listeDesCoups(false) + '</div>';
@@ -1181,6 +1185,11 @@ function dessinerCorps() {
     dessinerPied();
 
     brancherCorps(corps);
+
+    // Le coach dit la bulle à voix haute (si la voix est allumée)
+    if (aDire && onglet === 'bilan') {
+        parlerBientot(aDire.texte, aDire.cle);
+    }
 
     // La liste des coups : le coup affiché reste visible
     const actif = corps.querySelector('.coup-liste.actif');
@@ -1230,6 +1239,46 @@ function brancherCorps(corps) {
 
 
 // -------------------------------------------------------------
+//  Petites aides pour écrire les coups comme chess.com
+// -------------------------------------------------------------
+
+// « Nf3 » -> l'image du cavalier + « f3 » (les pions et les roques restent en texte)
+function sanAvecFigurine(san) {
+    const lettre = san.charAt(0);
+    if ('KQRBN'.indexOf(lettre) === -1) {
+        return '<span class="san">' + echapper(san) + '</span>';
+    }
+    return '<span class="san"><img class="figurine" src="' + imagePiece('w' + lettre) + '" alt="' + lettre + '" draggable="false">'
+        + echapper(san.slice(1)) + '</span>';
+}
+
+
+// L'évaluation avec 2 chiffres après la virgule (« +2.60 »), comme chess.com
+function evalPrecise(ev) {
+    if (!ev) {
+        return '';
+    }
+    if (ev.t === 'mat') {
+        return texteEval(ev);
+    }
+    const pions = ev.v / 100;
+    if (pions > 0) {
+        return '+' + pions.toFixed(2);
+    }
+    return pions.toFixed(2);
+}
+
+
+// Les phrases d'un coup de la partie (refaites avec les explications d'aujourd'hui)
+function phrasesDe(index) {
+    if (!donnees.analyse) {
+        return null;
+    }
+    return phrasesDuCoup(donnees.analyse, index);
+}
+
+
+// -------------------------------------------------------------
 //  Le hibou et sa bulle
 // -------------------------------------------------------------
 function bulleCoach(humeur, contenu, couleur) {
@@ -1237,8 +1286,14 @@ function bulleCoach(humeur, contenu, couleur) {
     if (couleur) {
         style = ' style="--c:' + couleur + '"';
     }
+    let boutonVoix = '';
+    if (voixDisponible()) {
+        const active = voixActive();
+        boutonVoix = '<button class="coach-voix' + (active ? ' active' : '') + '" data-action="voix" title="' + (active ? 'Couper la voix du coach' : 'Faire parler le coach') + '" aria-label="Voix du coach">'
+            + (active ? ICONES.son : ICONES.sonCoupe) + '</button>';
+    }
     return '<div class="coach">'
-        + '<div class="coach-hibou">' + hibou(humeur) + '</div>'
+        + '<div class="coach-gauche"><div class="coach-hibou">' + hibou(humeur) + '</div>' + boutonVoix + '</div>'
         + '<div class="bulle"' + style + '>' + contenu + '</div>'
         + '</div>';
 }
@@ -1254,14 +1309,20 @@ function blocGraphe() {
 
 
 // La boîte verte : le meilleur coup + pourquoi + la suite prévue
-function boiteMeilleurCoup(coup) {
-    let html = '<div class="coach-meilleur">'
-        + '<div class="coach-meilleur-tete"><span class="fleche-verte"></span>Meilleur coup : <b>' + echapper(coup.meilleurSan) + '</b></div>';
-    if (coup.pourquoiMeilleur) {
-        html = html + '<p class="coach-pourquoi">' + echapper(coup.pourquoiMeilleur) + '</p>';
+function boiteMeilleurCoup(coup, phrases) {
+    let pourquoi = coup.pourquoiMeilleur;
+    let suite = coup.suiteMeilleure;
+    if (phrases) {
+        pourquoi = phrases.pourquoiMeilleur;
+        suite = phrases.suiteMeilleure;
     }
-    if (coup.suiteMeilleure) {
-        html = html + '<p class="coach-suite">Suite : ' + echapper(coup.suiteMeilleure) + '</p>';
+    let html = '<div class="coach-meilleur">'
+        + '<div class="coach-meilleur-tete"><span class="fleche-verte"></span>Meilleur coup : <b>' + sanAvecFigurine(coup.meilleurSan) + '</b></div>';
+    if (pourquoi) {
+        html = html + '<p class="coach-pourquoi">' + echapper(pourquoi) + '</p>';
+    }
+    if (suite) {
+        html = html + '<p class="coach-suite">Suite : ' + echapper(suite) + '</p>';
     }
     return html + '</div>';
 }
@@ -1310,7 +1371,11 @@ function phraseResume(partie) {
 
     const fautes = (compte.gaffe || 0) + (compte.erreur || 0) + (compte.rate || 0);
     if (fautes > 0 && !compte.brillant) {
-        phrase = phrase + ' Tu as fait ' + fautes + ' grosse(s) faute(s) : on va voir comment les éviter.';
+        let combien = fautes + ' grosses fautes';
+        if (fautes === 1) {
+            combien = 'une grosse faute';
+        }
+        phrase = phrase + ' Tu as fait ' + combien + ' : on va voir comment les éviter.';
     }
     return phrase;
 }
@@ -1331,6 +1396,7 @@ function contenuResume(partie) {
     }
 
     const humeur = analyse.compte[partie.couleur].brillant || analyse.precision[partie.couleur] >= 80 ? 'bravo' : 'content';
+    aDire = { texte: phraseResume(partie), cle: 'resume|' + idPartie };
 
     return bulleCoach(humeur, '<p class="bulle-texte">' + phraseResume(partie) + '</p>' + ouverture)
         + blocGraphe()
@@ -1363,21 +1429,30 @@ function contenuCoup(partie) {
         temps = ' · ' + formaterDuree(coup.temps);
     }
 
+    const phrases = phrasesDe(ply - 1);
+    let explication = coup.explication;
+    if (phrases && phrases.explication) {
+        explication = phrases.explication;
+    }
+
     let meilleur = '';
     if (BONNES.indexOf(coup.categorie) === -1 && coup.meilleurSan) {
-        meilleur = boiteMeilleurCoup(coup);
+        meilleur = boiteMeilleurCoup(coup, phrases);
     }
 
     const contenu = '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
-        + '<span class="bulle-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
-        + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span></div>'
-        + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>'
+        + '<span class="bulle-titre"><b>' + sanAvecFigurine(coup.san) + '</b> ' + info.phrase + '</span>'
+        + '<span class="puce-eval">' + evalPrecise(coup.evalApres) + '</span></div>'
+        + '<p class="bulle-texte">' + echapper(explication) + '</p>'
         + meilleur
         + '<p class="bulle-qui">' + qui + ' · coup ' + Math.ceil(ply / 2) + temps + '</p>';
 
+    aDire = { texte: coup.san + ' ' + info.phrase + '. ' + explication, cle: 'coup|' + idPartie + '|' + ply };
+
+    // Comme chess.com : la bulle, la liste des coups, puis le graphique
     return bulleCoach(humeurDuCoup(coup.categorie), contenu, info.couleur)
-        + blocGraphe()
-        + '<div class="carte-verre bloc-liste">' + listeDesCoups(true) + '</div>';
+        + '<div class="carte-verre bloc-liste bloc-liste-bilan">' + listeDesCoups(true) + '</div>'
+        + blocGraphe();
 }
 
 
@@ -1445,6 +1520,15 @@ function contenuVariante(partie) {
         meilleur = boiteMeilleurCoup(coup);
     }
 
+    // Ce que le coach dit pour un essai
+    aDire = {
+        texte: coup.san + ' ' + info.phrase + '. ' + (coup.explication || ''),
+        cle: 'essai|' + idPartie + '|' + variante.base + '|' + variante.index + '|' + coup.san
+    };
+    if (variante.reessai && variante.index === 1) {
+        aDire.texte = (estBon ? 'Bien joué ! ' : 'Pas encore. ') + aDire.texte;
+    }
+
     // c) Résultat d'un « Réessayer »
     if (variante.reessai && variante.index === 1) {
         if (estBon) {
@@ -1471,8 +1555,8 @@ function contenuVariante(partie) {
     }
     return bandeau
         + bulleCoach(humeurDuCoup(coup.categorie), '<div class="bulle-tete">' + iconeCategorie(coup.categorie, 30)
-            + '<span class="bulle-titre"><b>' + echapper(coup.san) + '</b> ' + info.phrase + '</span>'
-            + '<span class="puce-eval">' + texteEval(coup.evalApres) + '</span></div>'
+            + '<span class="bulle-titre"><b>' + sanAvecFigurine(coup.san) + '</b> ' + info.phrase + '</span>'
+            + '<span class="puce-eval">' + evalPrecise(coup.evalApres) + '</span></div>'
             + '<p class="bulle-texte">' + echapper(coup.explication) + '</p>'
             + meilleur
             + '<p class="bulle-qui">' + qui + '</p>', info.couleur)
@@ -1484,6 +1568,16 @@ function contenuVariante(partie) {
 //  Les boutons d'action : Meilleur coup, Réessayer, Solution...
 // -------------------------------------------------------------
 function faireAction(action) {
+    if (action === 'voix') {
+        const active = basculerVoix();
+        oublierDernier();
+        dessinerCorps();          // redessine le bouton (et redit la bulle si on vient d'allumer)
+        if (!active) {
+            taire();
+        }
+        return;
+    }
+
     // Sur téléphone, l'échiquier est plus haut : on remonte pour le voir
     if (window.innerWidth <= 1020 && action !== 'relancer') {
         const zone = conteneur.querySelector('.colonne-plateau');
@@ -1663,7 +1757,7 @@ function ongletResume(partie) {
             + pastille(c.categorie, 'petit')
             + '<span class="moment-coup">' + Math.ceil((i + 1) / 2) + (c.couleur === 'w' ? '.' : '…') + ' ' + echapper(c.san) + '</span>'
             + '<span class="moment-qui">' + qui + '</span>'
-            + '<span class="moment-texte">' + echapper(c.explication) + '</span>'
+            + '<span class="moment-texte">' + echapper((phrasesDe(i) || c).explication) + '</span>'
             + '</button>';
     }
     if (moments !== '') {
@@ -1676,6 +1770,9 @@ function ongletResume(partie) {
 
 
 // --- La liste des coups (deux colonnes, avec les icônes) ---
+// Les catégories qu'on montre dans la liste (comme chess.com : seulement les coups marquants)
+const MARQUANTES = ['brillant', 'genial', 'imprecision', 'erreur', 'rate', 'gaffe'];
+
 function listeDesCoups(compacte) {
     let html = '<div class="liste-coups' + (compacte ? ' liste-compacte' : '') + '">';
 
@@ -1688,11 +1785,21 @@ function listeDesCoups(compacte) {
             }
             const c = donnees.coups[k];
             let icone = '';
-            if (donnees.analyse) {
-                icone = iconeCategorie(c.categorie, 17);
+            let classe = '';
+            if (donnees.analyse && c.categorie) {
+                if (MARQUANTES.indexOf(c.categorie) !== -1 || !compacte) {
+                    icone = iconeCategorie(c.categorie, 18);
+                }
+                if (MARQUANTES.indexOf(c.categorie) !== -1) {
+                    classe = ' marquant';
+                }
             }
-            html = html + '<button class="coup-liste' + (ply === k + 1 && !variante ? ' actif' : '') + '" data-ply="' + (k + 1) + '">'
-                + icone + '<span>' + echapper(c.san) + '</span>'
+            let style = '';
+            if (classe !== '') {
+                style = ' style="--couleur-coup:' + CATEGORIES[c.categorie].couleur + '"';
+            }
+            html = html + '<button class="coup-liste' + classe + (ply === k + 1 && !variante ? ' actif' : '') + '" data-ply="' + (k + 1) + '"' + style + '>'
+                + '<span class="place-icone">' + icone + '</span>' + sanAvecFigurine(c.san)
                 + (c.temps !== null && c.temps !== undefined && !compacte ? '<span class="temps-coup">' + formaterDuree(c.temps) + '</span>' : '')
                 + '</button>';
         }

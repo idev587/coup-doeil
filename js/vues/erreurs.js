@@ -6,6 +6,7 @@
 
 import { etat, NOMS_CADENCES, echapper } from '../etat.js';
 import { estAnalysee } from '../file-analyse.js';
+import { phrasesDuCoup } from '../analyse.js';
 import { CATEGORIES, pastille } from '../categories.js';
 import { grapheTendance, barresHorizontales } from '../graphiques.js';
 import { couleurPrecision, formaterDate } from './accueil.js';
@@ -115,7 +116,7 @@ function calculer() {
                 r.fautesZeitnot++;
             }
             if (coup.categorie === 'gaffe') {
-                r.dernieresGaffes.push({ partie: partie, coup: coup, ply: k + 1 });
+                r.dernieresGaffes.push({ partie: partie, coup: coup, ply: k + 1, analyse: analyse });
             }
         }
     }
@@ -275,7 +276,7 @@ function dessiner() {
             html = html + '<a class="gaffe-ligne carte-verre" href="#/partie/' + encodeURIComponent(g.partie.id) + '/' + g.ply + '">'
                 + pastille('gaffe', 'petit')
                 + '<span class="gaffe-coup">' + Math.ceil(g.ply / 2) + (g.coup.couleur === 'w' ? '.' : '…') + ' ' + echapper(g.coup.san) + '</span>'
-                + '<span class="gaffe-texte">' + echapper(g.coup.explication) + '</span>'
+                + '<span class="gaffe-texte">' + echapper((phrasesDuCoup(g.analyse, g.ply - 1) || g.coup).explication) + '</span>'
                 + '<span class="gaffe-date">' + formaterDate(g.partie.fin) + '</span>'
                 + '</a>';
         }

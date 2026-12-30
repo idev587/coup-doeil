@@ -6637,3 +6637,182 @@ button:disabled {
 .controles-fiche .bouton-rond + .bouton-pied-jaune {
     flex: 0 1 200px;
 }
+
+
+/* =============================================================
+   v17 : le bilan de partie façon chess.com
+   (figurines, liste des coups bien visible, graphique en bas)
+   ============================================================= */
+
+/* Les figurines : l'image de la pièce à la place de la lettre (N, B, R, Q, K) */
+.figurine {
+    width: 1.2em;
+    height: 1.2em;
+    margin-right: 1px;
+    vertical-align: -0.24em;
+    user-select: none;
+}
+
+.san {
+    white-space: nowrap;
+}
+
+/* La liste des coups */
+.place-icone {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.panneau-bilan .coup-liste {
+    gap: 6px;
+}
+
+.coup-liste.marquant .san {
+    color: color-mix(in srgb, var(--couleur-coup) 78%, white);
+    font-weight: 800;
+}
+
+.panneau-bilan .coup-liste.actif .san {
+    color: #161922;
+}
+
+/* Sur ordinateur : la bulle en haut, la liste prend toute la place libre, le graphique en bas */
+@media (min-width: 1021px) {
+    .panneau-bilan .panneau-corps {
+        gap: 10px;
+    }
+
+    .panneau-bilan .bloc-liste-bilan {
+        flex: 1 1 150px;
+        min-height: 150px;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 10px;
+        overflow: hidden;
+    }
+
+    .panneau-bilan .bloc-liste-bilan .liste-coups {
+        flex: 1;
+        max-height: none;
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .bloc-liste-bilan + .bloc-graphe {
+        flex: none;
+        padding: 8px;
+    }
+
+    .bloc-liste-bilan + .bloc-graphe .graphe-eval {
+        height: 84px;
+    }
+}
+
+@media (max-width: 1020px) {
+    .panneau-bilan .bloc-liste-bilan .liste-coups {
+        max-height: 250px;
+    }
+}
+
+/* La bulle : la figurine dans le titre */
+.bulle-titre .figurine {
+    width: 1.25em;
+    height: 1.25em;
+}
+
+.coach-meilleur-tete .figurine {
+    width: 1.2em;
+    height: 1.2em;
+}
+
+/* Une bulle plus compacte sur ordinateur (pour voir la liste et le graphique sans défiler) */
+@media (min-width: 1021px) {
+    .panneau-bilan .coach-suite {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .panneau-bilan .bulle {
+        padding-top: 12px;
+        padding-bottom: 10px;
+    }
+
+    .panneau-bilan .bulle-texte {
+        margin-bottom: 8px;
+    }
+
+    .panneau-bilan .coach-meilleur {
+        padding: 9px 12px;
+    }
+
+    .panneau-bilan .bulle-qui {
+        margin-top: 6px;
+    }
+}
+
+@media (min-width: 1021px) {
+    .panneau-bilan .bloc-liste-bilan {
+        flex-basis: 110px;
+        min-height: 110px;
+    }
+
+    .bloc-liste-bilan + .bloc-graphe .graphe-eval {
+        height: 70px;
+    }
+}
+
+/* La voix du coach : le haut-parleur sous le hibou */
+.coach-gauche {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.coach-voix {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--texte-3);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--bord);
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.coach-voix:hover {
+    color: var(--texte);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.coach-voix.active {
+    color: #c4bcff;
+    border-color: rgba(139, 123, 255, 0.55);
+    background: rgba(139, 123, 255, 0.16);
+}
+
+.coach-voix svg {
+    width: 17px;
+    height: 17px;
+}
+
+/* La voix dans les réglages */
+.rangee-voix {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.rangee-voix .champ {
+    flex: 1;
+    min-width: 0;
+}
+
+.rangee-voix .bouton-fantome {
+    flex-shrink: 0;
+}
