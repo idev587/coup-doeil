@@ -9,6 +9,7 @@
 //      avec le coup classé en direct par Stockfish
 // =============================================================
 
+import { htmlCaptures } from '../capturees.js';
 import { Chess } from '../../vendor/chess.js';
 import { etat, trouverPartie, moiEtAdversaire, estAnalysable, NOMS_CADENCES, echapper } from '../etat.js';
 import { estAnalysee, ajouterALaFile } from '../file-analyse.js';
@@ -939,6 +940,7 @@ function ligneJoueur(joueur, couleur, estMoi, partie) {
         + '<span class="elo">' + echapper(joueur.elo) + '</span>'
         + (estMoi ? '<span class="etiquette-toi">toi</span>' : '')
         + precision
+        + htmlCaptures(fenAffichee(), couleur)
         + (horloge !== null ? '<span class="' + classeHorloge + '">' + formaterHorloge(horloge) + '</span>' : '');
 }
 

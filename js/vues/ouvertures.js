@@ -25,6 +25,7 @@ import { lireReglage, ecrireReglage } from '../stockage.js';
 import { expliquerCoup, numeroDuCoupTexte } from '../explications.js';
 import { analyserCoupEssaye, evaluerPourAffichage, meilleurCoupDe } from '../explorateur.js';
 import { chancesBlancs, texteEval } from '../analyse.js';
+import { htmlCaptures } from '../capturees.js';
 
 
 // Une variante est « maîtrisée » après 3 parties de suite sans erreur
@@ -101,6 +102,12 @@ export function afficher(nouveauConteneur, parametre, parametre2) {
                     jouerMeilleurCoup();
                     evenement.preventDefault();
                 }
+                return;
+            }
+            // Variante finie : Espace joue le meilleur coup (et continue la partie)
+            if (finDeVariante() && evenement.key === ' ') {
+                jouerMeilleurCoup();
+                evenement.preventDefault();
                 return;
             }
             if (mode === 'entrainement') {
@@ -1130,7 +1137,7 @@ function meilleurAffiche() {
 
 // Le bouton « Jouer X » (ou Espace) : joue le coup de la flèche jaune
 function jouerMeilleurCoup() {
-    if (!exploration) {
+    if (!exploration && !finDeVariante()) {
         return;
     }
     const meilleur = meilleurAffiche();
@@ -1193,10 +1200,12 @@ function dessinerFiche() {
     conteneur.innerHTML = '<div class="page page-fiche' + (mode === 'entrainement' ? ' en-entrainement' : '') + '">'
         + '<div class="grille-fiche">'
         + '<div class="colonne-plateau-fiche">'
+        + '<div class="rangee-captures" id="captures-haut"></div>'
         + '<div class="zone-plateau zone-plateau-fiche">'
         + '<div class="barre-eval sans-eval" id="barre-eval-fiche" title="Évaluation de Stockfish"><div class="barre-eval-blanc"></div><span class="barre-eval-texte"></span></div>'
         + '<div class="plateau-cadre"><div class="plateau" id="plateau-fiche"></div></div>'
         + '</div>'
+        + '<div class="rangee-captures" id="captures-bas"></div>'
         + '<div class="bulle-coup bulle-plateau" aria-live="polite"></div>'
         + '<div class="controles controles-fiche" id="controles-fiche"></div>'
         + '</div>'
@@ -1306,8 +1315,25 @@ function dessinerBulle(pos) {
             + '<p class="bc-texte">' + echapper(e.texte) + '</p>';
     }
 
+    // 4) Variante finie : le meilleur coup suivant (pour continuer la partie)
+    let suite = '';
+    if (finDeVariante() && !new Chess(pos.fen).isGameOver()) {
+        const meilleur = meilleurAffiche();
+        let qui = 'de l\'adversaire';
+        if (trait === fiche.couleur) {
+            qui = 'pour toi';
+        }
+        if (meilleur) {
+            suite = '<p class="bc-meilleur"><span class="pastille-jaune"></span>Variante finie. Meilleur coup ' + qui + ' maintenant : <b>'
+                + echapper(meilleur.san) + '</b> (flèche jaune). Joue-le pour continuer la partie.</p>';
+        } else {
+            suite = '<p class="bc-meilleur calcul">Variante finie. Stockfish cherche le meilleur coup suivant…</p>';
+        }
+    }
+
     const html = '<div class="bulle-etat">' + etatTexte + etiquette + '</div>'
         + message
+        + suite
         + '<div class="bulle-contenu">' + explication + '</div>';
 
     remplirBulles(bulles, html, mode + '|' + coupsAffiches().join(' '));
@@ -1414,6 +1440,7 @@ function dessinerPlateauFiche(animer) {
     const racine = conteneur.querySelector('.page-fiche');
     if (racine) {
         racine.classList.toggle('en-exploration', exploration !== null);
+        racine.classList.toggle('en-fin-variante', finDeVariante());
     }
 
     const pos = fenAffichee();
@@ -1447,6 +1474,12 @@ function dessinerPlateauFiche(animer) {
                 options.flecheProchain = { de: meilleur.de, a: meilleur.a };
             }
         }
+    } else if (finDeVariante()) {
+        // La variante est finie : la flèche jaune montre le meilleur coup de Stockfish
+        const meilleur = meilleurAffiche();
+        if (meilleur) {
+            options.flecheProchain = { de: meilleur.de, a: meilleur.a };
+        }
     } else if (mode !== 'entrainement') {
         // La flèche jaune : le coup suivant de la ligne
         if (indexCoup < ligne.coups.length) {
@@ -1478,6 +1511,9 @@ function dessinerPlateauFiche(animer) {
     // La barre d'évaluation (Stockfish)
     mettreAJourBarreFiche(pos.fen);
 
+    // Les pièces capturées : l'adversaire en haut, toi en bas (comme sur chess.com)
+    dessinerCaptures(pos.fen);
+
     // La bulle : ce qui vient de se passer, expliqué
     dessinerBulle(pos);
 
@@ -1496,6 +1532,11 @@ function dessinerPlateauFiche(animer) {
             controles.innerHTML = '<button class="bouton-pied" data-action-fiche="annuler-libre" title="Annuler le dernier coup (←)">' + ICONES.precedent + '<span>Annuler</span></button>'
                 + '<button class="bouton-pied bouton-pied-jaune" data-action-fiche="jouer-meilleur" title="Jouer le coup de la flèche jaune (Espace)"' + (meilleur ? '' : ' disabled') + '>' + ICONES.eclair + '<span>' + echapper(texteMeilleur) + '</span></button>'
                 + '<button class="bouton-pied bouton-pied-fort" data-action-fiche="retour-variante" title="Revenir à la variante">' + ICONES.livre + '<span>Variante</span></button>';
+        } else if (mode !== 'entrainement' && indexCoup >= ligne.coups.length && ligne.coups.length > 0) {
+            // Fin de la variante : on peut continuer avec le meilleur coup
+            controles.innerHTML = '<button class="bouton-rond" data-aller-fiche="debut" title="Début">' + ICONES.debut + '</button>'
+                + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="precedent" title="Coup précédent (←)">' + ICONES.precedent + '</button>'
+                + boutonContinuer();
         } else if (mode !== 'entrainement') {
             const total = ligne.coups.length;
             controles.innerHTML = '<button class="bouton-rond" data-aller-fiche="debut" title="Début"' + (indexCoup === 0 ? ' disabled' : '') + '>' + ICONES.debut + '</button>'
@@ -1503,19 +1544,68 @@ function dessinerPlateauFiche(animer) {
                 + '<button class="bouton-rond bouton-rond-grand" data-aller-fiche="suivant" title="Coup suivant (→)"' + (indexCoup >= total ? ' disabled' : '') + '>' + ICONES.suivant + '</button>'
                 + '<button class="bouton-rond" data-aller-fiche="fin" title="Fin"' + (indexCoup >= total ? ' disabled' : '') + '>' + ICONES.fin + '</button>';
         } else if (entrainement && entrainement.fini) {
-            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>'
+            controles.classList.add('trois-boutons');
+            controles.innerHTML = '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span><span class="texte-long">Recommencer</span><span class="texte-court">Refaire</span></span></button>'
+                + boutonContinuer()
                 + (ligne.demo
-                    ? '<button class="bouton-pied bouton-pied-fort" data-action-fiche="comprendre">' + ICONES.ampoule + '<span>Retour à Comprendre</span></button>'
-                    : '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span>Variante suivante</span></button>');
+                    ? '<button class="bouton-pied bouton-pied-fort" data-action-fiche="comprendre">' + ICONES.ampoule + '<span><span class="texte-long">Retour à Comprendre</span><span class="texte-court">Comprendre</span></span></button>'
+                    : '<button class="bouton-pied bouton-pied-fort" data-action-fiche="suivante">' + ICONES.suivant + '<span><span class="texte-long">Variante suivante</span><span class="texte-court">Suivante</span></span></button>');
         } else {
             const aToi = pos.fen.split(' ')[1] === fiche.couleur && !minuterie;
             controles.classList.add('trois-boutons');
             controles.innerHTML = '<button class="bouton-pied" data-action-fiche="indice"' + (entrainement && !entrainement.attendu && aToi ? '' : ' disabled') + '>' + ICONES.etoile + '<span>Indice</span></button>'
                 + '<button class="bouton-pied" data-action-fiche="explorer" title="Jouer librement pour tester, sans erreur"' + (aToi ? '' : ' disabled') + '>' + ICONES.loupe + '<span>Mode libre</span></button>'
-                + '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span>Recommencer</span></button>';
+                + '<button class="bouton-pied" data-action-fiche="recommencer">' + ICONES.reessayer + '<span><span class="texte-long">Recommencer</span><span class="texte-court">Refaire</span></span></button>';
         }
         brancherControlesFiche(controles);
     }
+}
+
+
+// Les deux rangées de pièces capturées (avec le « +N » de celui qui a plus de matériel)
+function dessinerCaptures(fen) {
+    const haut = conteneur.querySelector('#captures-haut');
+    const bas = conteneur.querySelector('#captures-bas');
+    if (!haut || !bas) {
+        return;
+    }
+    let couleurAdversaire = 'w';
+    if (fiche.couleur === 'w') {
+        couleurAdversaire = 'b';
+    }
+    haut.innerHTML = '<span class="qui-captures"><span class="carre-couleur carre-' + couleurAdversaire + '"></span>Adversaire</span>'
+        + htmlCaptures(fen, couleurAdversaire);
+    bas.innerHTML = '<span class="qui-captures toi"><span class="carre-couleur carre-' + fiche.couleur + '"></span>Toi</span>'
+        + htmlCaptures(fen, fiche.couleur);
+}
+
+
+// Vrai quand la variante est finie (entraînement réussi ou dernier coup affiché) :
+// on montre alors le meilleur coup suivant, pour continuer la partie
+function finDeVariante() {
+    if (!ligne || exploration) {
+        return false;
+    }
+    if (mode === 'entrainement') {
+        return entrainement !== null && entrainement.fini;
+    }
+    return indexCoup >= ligne.coups.length;
+}
+
+
+// Le bouton jaune « Jouer X » de la fin de variante (le meilleur coup de Stockfish)
+function boutonContinuer() {
+    const meilleur = meilleurAffiche();
+    const jeu = new Chess(fenAffichee().fen);
+    if (jeu.isGameOver()) {
+        return '';
+    }
+    let texte = 'Stockfish…';
+    if (meilleur) {
+        texte = 'Jouer ' + meilleur.san;
+    }
+    return '<button class="bouton-pied bouton-pied-jaune" data-action-fiche="jouer-meilleur" title="Continuer la partie avec le meilleur coup (Espace)"' + (meilleur ? '' : ' disabled') + '>'
+        + ICONES.eclair + '<span>' + echapper(texte) + '</span></button>';
 }
 
 
@@ -1542,7 +1632,7 @@ function demanderEvaluation(fen) {
         if (!ligne || page !== 'fiche' || !conteneur.querySelector('#plateau-fiche') || fenAffichee().fen !== fen) {
             return;     // on a changé de position entre-temps
         }
-        if (exploration) {
+        if (exploration || finDeVariante()) {
             dessinerPlateauFiche(false);        // la flèche jaune et le bouton « Jouer X »
         } else {
             mettreAJourBarreFiche(fen);

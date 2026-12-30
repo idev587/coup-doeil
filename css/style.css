@@ -6432,3 +6432,208 @@ button:disabled {
     margin-right: 7px;
     vertical-align: 1px;
 }
+
+
+/* =============================================================
+   v16 : les pièces capturées et l'avantage (« +1 », « +5 »)
+   au-dessus et en dessous de l'échiquier, comme sur chess.com
+   ============================================================= */
+.captures {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    flex-shrink: 1;
+}
+
+.groupe-captures {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.piece-capturee {
+    width: 19px;
+    height: 19px;
+    margin-left: -8px;     /* les pièces de même sorte se chevauchent */
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+    user-select: none;
+}
+
+.groupe-captures .piece-capturee:first-child {
+    margin-left: 0;
+}
+
+.avantage-materiel {
+    flex-shrink: 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--texte-2);
+    letter-spacing: 0.01em;
+}
+
+/* La page des parties : dans la rangée du joueur */
+.joueur .captures {
+    margin-left: 2px;
+}
+
+/* La fiche d'ouverture : une fine rangée au-dessus et en dessous */
+.rangee-captures {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 22px;
+    margin-left: var(--barre-fiche);
+    font-size: 13.5px;
+}
+
+#captures-haut {
+    margin-bottom: 3px;
+}
+
+#captures-bas {
+    margin-top: 3px;
+}
+
+.qui-captures {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    font-weight: 800;
+    color: var(--texte-2);
+}
+
+.qui-captures.toi {
+    color: #c4bcff;
+}
+
+.carre-couleur {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.carre-w {
+    background: #f4f1ea;
+}
+
+.carre-b {
+    background: #2b2f3a;
+}
+
+@media (min-width: 1021px) {
+    /* Moins d'espace perdu en haut et en bas : l'échiquier reste grand */
+    .page-fiche {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        --taille-fiche: max(380px, min(980px, calc(100vh - 186px), calc(100vw - var(--largeur-panneau) - 150px)));
+    }
+
+    .colonne-plateau-fiche,
+    .panneau-fiche {
+        top: 71px;
+    }
+
+    .colonne-plateau-fiche .controles-fiche {
+        margin-top: 8px;
+    }
+
+    /* rangées 2 × (22 + 3) + boutons 8 + 50 = 108 px de plus que l'échiquier */
+    .panneau-fiche {
+        height: calc(var(--taille-fiche) + 108px);
+    }
+}
+
+@media (max-width: 1020px) {
+    .rangee-captures {
+        height: 22px;
+        font-size: 13px;
+    }
+
+    #captures-haut {
+        margin-bottom: 3px;
+    }
+
+    #captures-bas {
+        margin-top: 3px;
+    }
+}
+
+@media (max-width: 720px) {
+    .joueur .piece-capturee {
+        width: 16px;
+        height: 16px;
+        margin-left: -7px;
+    }
+
+    .joueur .groupe-captures .piece-capturee:first-child {
+        margin-left: 0;
+    }
+
+    .joueur .avantage-materiel {
+        font-size: 12.5px;
+    }
+}
+
+/* Les pièces noires capturées restent visibles sur le fond foncé */
+.piece-capturee[src$="/bP.svg"],
+.piece-capturee[src$="/bN.svg"],
+.piece-capturee[src$="/bB.svg"],
+.piece-capturee[src$="/bR.svg"],
+.piece-capturee[src$="/bQ.svg"] {
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.25));
+}
+
+@media (max-width: 720px) {
+    /* Le pseudo passe avant les pièces capturées */
+    .joueur b {
+        flex-shrink: 0;
+        max-width: 38%;
+    }
+
+    .joueur .piece-capturee {
+        width: 14px;
+        height: 14px;
+        margin-left: -6px;
+    }
+
+    .joueur .captures {
+        gap: 4px;
+    }
+}
+
+/* Fin de variante : la bulle a un peu plus de place (le meilleur coup suivant) */
+.en-fin-variante .bulle-coup {
+    height: 236px;
+}
+
+.bulle-coup > .bc-meilleur {
+    margin: 2px 0 6px;
+}
+
+/* Texte long sur ordinateur, court sur téléphone */
+.texte-court {
+    display: none;
+}
+
+@media (max-width: 720px) {
+    .texte-long {
+        display: none;
+    }
+
+    .texte-court {
+        display: inline;
+    }
+
+    .en-fin-variante .bulle-coup {
+        height: 226px;
+    }
+}
+
+/* Le bouton jaune « Jouer X » dans la rangée des boutons ronds */
+.controles-fiche .bouton-rond + .bouton-pied-jaune {
+    flex: 0 1 200px;
+}
